@@ -160,7 +160,7 @@ def record_cycle():
         proc = subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "screenrecord",
                                  "--size", "720x1600", "--time-limit", "11",
                                  "/sdcard/unlock.mp4"])
-        time.sleep(1.3)  # Include the last visible frame before sleeping.
+        time.sleep(1.3)  # Let the encoder start before triggering the transition.
         return proc
     except OSError as err:
         print("Optional recording unavailable", err, flush=True)
@@ -177,6 +177,27 @@ def save_cycle(proc, name):
             proc.wait()
 
 
+def locked(policy):
+    return "mIsShowing=true" in policy or "isStatusBarKeyguard=true" in policy
+
+
+def unlock_avd(policy):
+    # On a cold boot boot_completed can precede a responsive lock screen.
+    # Perform the swipe on the credential-free AVD, once SystemUI is ready.
+    for _ in range(6):
+        if not locked(policy):
+            return
+        assert 'secure=true' not in policy
+        shell("input", "swipe", 365, 1310, 365, 210, 350)
+        time.sleep(2)
+        policy = shell("dumpsys", "window", "policy")
+        if locked(policy):
+            shell("wm", "dismiss-keyguard")
+            time.sleep(1.5)
+            policy = shell("dumpsys", "window", "policy")
+    assert not locked(policy), "AVD lock screen did not dismiss"
+
+
 def wake(expected, delay, identity=None, name=None):
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     time.sleep(delay)
@@ -187,13 +208,20 @@ def wake(expected, delay, identity=None, name=None):
         Path(f"evidence/{name}-policy.txt").write_text(policy)
         Path(f"evidence/{name}-awake.png").write_bytes(adb("exec-out", "screencap", "-p"))
         print("TEST before dismiss", name, state, flush=True)
-    if "isStatusBarKeyguard=true" in policy or name == "swipe":
+    if name == "swipe":
+        assert locked(policy), "Swipe keyguard not shown"
+    if locked(policy):
         if identity:
             assert state == ("parked", identity), state
         else:
             assert state[0] == "absent" or (expected and state[0] == "parked"), state
         print("TEST hidden while locked", state, flush=True)
-    shell("wm", "dismiss-keyguard")
+    recorder = record_cycle() if name == "swipe" else None
+    try:
+        unlock_avd(policy)
+    finally:
+        if recorder:
+            save_cycle(recorder, name)
     target = "shown" if expected else "absent"
     restored = wait_bar(target, 25)
     if identity:
@@ -204,7 +232,7 @@ def wake(expected, delay, identity=None, name=None):
 
 def sleep_cycle(expected, delay, name=None):
     identity = wait_bar("shown" if expected else "absent")
-    recorder = record_cycle() if name else None
+    recorder = record_cycle() if name == "default" else None
     try:
         shell("input", "keyevent", "KEYCODE_POWER" if name == "swipe" else "KEYCODE_SLEEP")
         target = "parked" if expected else "absent"
@@ -260,7 +288,7 @@ def prepare_restart():
 
 def check_restart():
     positions = json.loads(Path("evidence/expected.json").read_text())
-    wake(True, 1)
+    wake(True, 8)
     assert pkg in shell("settings", "get", "secure", "enabled_accessibility_services")
     assert pkg not in focused()
     assert centers("restored after cold boot") == positions
@@ -342,7 +370,8 @@ try:
 finally:
     capture("last-boot" if cold else "last")
     Path("evidence/boot-windows.txt" if cold else "evidence/windows.txt").write_text(shell("dumpsys", "window", "windows"))
-    debug = shell("logcat", "-d", "-t", "1500")
+    Path("evidence/boot-policy.txt" if cold else "evidence/policy.txt").write_text(shell("dumpsys", "window", "policy"))
+    debug = shell("logcat", "-d", "-t", "4000")
     Path("evidence/boot-app-log.txt" if cold else "evidence/app-log.txt").write_text("\n".join(line for line in debug.splitlines()
          if pkg in line or "Accessibility" in line or "NavService" in line))
     crashes = shell("logcat", "-b", "crash", "-d")
