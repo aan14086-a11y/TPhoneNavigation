@@ -1,10 +1,9 @@
 """UI smoke test for the clean GitHub Actions emulator. No physical device is selected."""
 import os
 from pathlib import Path
-import re
+import struct
 import subprocess
 import time
-import xml.etree.ElementTree as ET
 
 pkg = "eu.tphone.navigation"
 assert os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("ANDROID_SERIAL") == "emulator-5554"
@@ -37,17 +36,21 @@ def tap(x, y):
     time.sleep(.7)
 
 
-def click(label):
-    for attempt in range(3):
-        shell("uiautomator", "dump", "/sdcard/ui.xml")
-        tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-        for node in tree.iter("node"):
-            if node.get("text", "").casefold() == label.casefold():
-                x, y, r, b = map(int, re.findall(r"\d+", node.get("bounds")))
-                tap((x+r)//2, (y+b)//2)
-                return
-        time.sleep(1)
-    raise AssertionError([label, [n.get("text") for n in tree.iter("node") if n.get("text")]])
+def click_primary():
+    # UiAutomation suspends other accessibility services. Locate the one
+    # mint action button from raw display pixels on this fixed test device.
+    pixels = adb("exec-out", "screencap")
+    width, height, fmt = struct.unpack_from("<3I", pixels)
+    assert (width, height) == (720, 1600), (width, height, fmt)
+    start = len(pixels) - width * height * 4
+    assert start in (12, 16), start
+    rows = []
+    for y in range(650, 1370):
+        pos = start + (width * y + 100) * 4
+        if all(abs(a-b) < 6 for a, b in zip(pixels[pos:pos+3], (102,227,205))):
+            rows.append(y)
+    assert len(rows) >= 60, ("No primary action", len(rows))
+    tap(100, (rows[0] + rows[-1]) // 2)
 
 
 def focused():
@@ -68,13 +71,18 @@ try:
     launch()
     capture("01-setup")
     # Simulate the user's opt-in on this fresh, ephemeral emulator only.
-    shell("settings", "put", "secure", "enabled_accessibility_services", pkg + "/.NavService")
+    shell("settings", "put", "secure", "enabled_accessibility_services", pkg + "/" + pkg + ".NavService")
     shell("settings", "put", "secure", "accessibility_enabled", "1")
-    time.sleep(2)
+    for i in range(10):
+        time.sleep(1)
+        if "NavService" in shell("dumpsys", "activity", "services", pkg):
+            break
+    print("TEST enabled", shell("settings", "get", "secure", "enabled_accessibility_services"))
+    Path("evidence/connection.txt").write_text(shell("dumpsys", "accessibility") + shell("dumpsys", "activity", "services", pkg))
     capture("02-ready")
-    click("Vyzkoušet na 30 s")
+    click_primary()
     capture("03-trial")
-    click("Ponechat lištu")
+    click_primary()
     capture("04-on")
     assert shown(), "No navigation panel"
     print("TEST overlay enabled", flush=True)
@@ -103,7 +111,7 @@ try:
     capture("08-restored")
     assert not shown(), "Long press failed to restore original bar"
     print("TEST long press = restore", flush=True)
-    click("Vyzkoušet na 30 s")
+    click_primary()
     assert shown()
     time.sleep(31)
     assert not shown(), "Preview did not expire"
@@ -112,6 +120,9 @@ try:
 finally:
     capture("last")
     Path("evidence/windows.txt").write_text(shell("dumpsys", "window", "windows"))
+    debug = shell("logcat", "-d", "-t", "1500")
+    Path("evidence/app-log.txt").write_text("\n".join(line for line in debug.splitlines()
+         if pkg in line or "Accessibility" in line or "NavService" in line))
     crashes = shell("logcat", "-b", "crash", "-d")
     print(crashes[-1600:])
     assert "Process: " + pkg not in crashes
