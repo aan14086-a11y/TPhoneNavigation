@@ -1,0 +1,5 @@
+package eu.tphone.navigation;
+import android.app.Activity;import android.os.Bundle;import android.content.Intent;import android.provider.Settings;import android.widget.*;
+public class MainActivity extends Activity {
+ @Override public void onCreate(Bundle b){super.onCreate(b);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(35,50,35,20);TextView t=new TextView(this);t.setText("T Phone Navigation\n\nPo zapnutí služby přístupnosti se nad aplikacemi zobrazí vlastní lišta: Přehled | Domů | Zpět.\n\nPůvodní systémová tlačítka Androidu zůstanou viditelná. Lištu lze vypnout zakázáním služby.");t.setTextSize(18);l.addView(t);Button btn=new Button(this);btn.setText("Otevřít nastavení přístupnosti");btn.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));l.addView(btn);setContentView(l);}
+}
