@@ -34,7 +34,7 @@ public final class NavService extends AccessibilityService {
     };
     private final Runnable refresh = this::refreshBar;
     private WindowManager windows;
-    private LinearLayout bar;
+    private NavRow bar;
     private int measuredHeight;
     private long deadline;
     private boolean keep;
@@ -59,6 +59,10 @@ public final class NavService extends AccessibilityService {
         keep = getSharedPreferences("navigation", MODE_PRIVATE).getBoolean(ENABLED, false);
         measuredHeight = getSharedPreferences("navigation", MODE_PRIVATE).getInt("height", 0);
         refreshBar();
+    }
+
+    void setSpacing(int deltaDp) {
+        if (bar != null) bar.setDelta(deltaDp);
     }
 
     boolean confirmed() { return keep; }
@@ -128,9 +132,7 @@ public final class NavService extends AccessibilityService {
         }
         if (bar != null && bar.getLayoutParams().height == height) return;
         removeBar();
-        LinearLayout row = new LinearLayout(this);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        NavRow row = new NavRow(this, false);
         row.setBackgroundColor(0xFF10151A);
         for (int i = 0; i < ACTIONS.length; i++) {
             NavKey key = new NavKey(this, i, false);

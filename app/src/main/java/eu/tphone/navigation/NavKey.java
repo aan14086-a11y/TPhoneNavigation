@@ -40,12 +40,12 @@ final class NavKey extends View {
         if (index == 0) {
             canvas.drawRoundRect(x-r, y-r, x+r, y+r, r*.24f, r*.24f, ink);
         } else if (index == 1) {
-            canvas.drawCircle(x,y,r*1.07f,ink);
+            canvas.drawCircle(x,y,r*1.12f,ink);
         } else {
             arrow.rewind();
-            arrow.moveTo(x-r*1.12f, y);
-            arrow.lineTo(x+r*.75f, y-r*1.12f);
-            arrow.lineTo(x+r*.75f, y+r*1.12f);
+            arrow.moveTo(x-r, y);
+            arrow.lineTo(x+r, y-r*1.12f);
+            arrow.lineTo(x+r, y+r*1.12f);
             arrow.close();
             canvas.drawPath(arrow,ink);
         }

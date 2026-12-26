@@ -16,6 +16,8 @@ import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.content.SharedPreferences;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
@@ -55,18 +57,16 @@ public final class MainActivity extends Activity {
             render();
             return wi;
         });
-        LinearLayout content = column(22, 24);
+        LinearLayout content = column(18, 18);
         scroll.addView(content, new ScrollView.LayoutParams(-1,-2));
-        text(content,"T PHONE NAVIGATION     /     1.1",12,MINT,true,0).setLetterSpacing(.08f);
+        text(content,"T PHONE NAVIGATION     /     1.2",12,MINT,true,0).setLetterSpacing(.08f);
         text(content,"Zpět vpravo",32,WHITE,true,8);
-        text(content,"Vlastní lišta překryje tři tlačítka Androidu na výšku. Po otočení telefonu zůstane původní ovládání.",15,GREY,false,6);
+        text(content,"Na výšku se prohodí krajní tlačítka. Na šířku zůstane původní ovládání.",15,GREY,false,6);
 
-        LinearLayout card = column(6,14);
+        LinearLayout card = column(10,10);
         card.setBackground(round(CARD,20));
-        put(content,card,20,-2);
-        LinearLayout keys = new LinearLayout(this), labels = new LinearLayout(this);
-        keys.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        labels.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        put(content,card,14,-2);
+        NavRow keys = new NavRow(this, true), labels = new NavRow(this, true);
         String[] names = {"Přehled","Domů","Zpět"};
         for (int i=0; i<3; i++) {
             keys.addView(new NavKey(this,i,true),new LinearLayout.LayoutParams(0,-1,1f));
@@ -79,7 +79,8 @@ public final class MainActivity extends Activity {
         }
         put(card,keys,0,dp(36));
         put(card,labels,2,-2);
-        status = text(content,"",19,WHITE,true,24);
+        spacingControls(card, keys, labels);
+        status = text(content,"",19,WHITE,true,18);
         details = text(content,"",15,GREY,false,6);
         primary = button(content,true,16);
         restore = button(content,false,10);
@@ -102,6 +103,71 @@ public final class MainActivity extends Activity {
         });
         settings.setOnClickListener(v -> openSettings());
         setContentView(scroll);
+    }
+
+    private void spacingControls(LinearLayout card, NavRow keys, NavRow labels) {
+        SharedPreferences prefs = getSharedPreferences("navigation", MODE_PRIVATE);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(this);
+        title.setText("Rozestup tlačítek");
+        title.setTextSize(15);
+        title.setTextColor(WHITE);
+        title.setPadding(dp(6),0,0,0);
+        header.addView(title, new LinearLayout.LayoutParams(0,-2,1));
+        Button reset = compactButton("Výchozí","Obnovit výchozí rozestup",14);
+        header.addView(reset, new LinearLayout.LayoutParams(-2,-2));
+        put(card,header,6,-2);
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        Button minus = compactButton("−","Přiblížit tlačítka ke středu",23);
+        Button plus = compactButton("+","Oddálit tlačítka od středu",23);
+        SeekBar slider = new SeekBar(this);
+        slider.setContentDescription("Rozestup tlačítek");
+        slider.setMax(2 * NavRow.RANGE);
+        slider.setProgress(NavRow.RANGE + prefs.getInt(NavRow.SETTING,0));
+        slider.setProgressTintList(ColorStateList.valueOf(MINT));
+        slider.setThumbTintList(ColorStateList.valueOf(MINT));
+        slider.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF698294));
+        controls.addView(minus,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        controls.addView(slider,new LinearLayout.LayoutParams(0,dp(48),1));
+        controls.addView(plus,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        put(card,controls,0,-2);
+
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar view, int value, boolean fromUser) {
+                int delta = value - NavRow.RANGE;
+                keys.setDelta(delta);
+                labels.setDelta(delta);
+                NavService service = NavService.current();
+                if (service != null) service.setSpacing(delta);
+                prefs.edit().putInt(NavRow.SETTING,delta).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar view) {}
+            @Override public void onStopTrackingTouch(SeekBar view) {}
+        });
+        reset.setOnClickListener(v -> slider.setProgress(NavRow.RANGE));
+        minus.setOnClickListener(v -> slider.incrementProgressBy(-1));
+        plus.setOnClickListener(v -> slider.incrementProgressBy(1));
+    }
+
+    private Button compactButton(String caption, String description, int size) {
+        Button b = new Button(this);
+        b.setText(caption);
+        b.setTextSize(size);
+        b.setContentDescription(description);
+        b.setAllCaps(false);
+        b.setLetterSpacing(0);
+        b.setMinWidth(dp(48));
+        b.setMinHeight(dp(48));
+        b.setTextColor(MINT);
+        b.setPadding(dp(8),0,dp(8),0);
+        b.setStateListAnimator(null);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
+                round(0x00000000,12),round(WHITE,12)));
+        return b;
     }
 
     private boolean suitable(NavService service) {

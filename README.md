@@ -1,6 +1,10 @@
-# T Phone Navigation 1.1
+# T Phone Navigation 1.2
 
 Zpět vpravo, Domů uprostřed, Přehled aplikací vlevo. Testovací Android aplikace pro třítlačítkovou navigaci na výšku. Vytváří vlastní panel v místě systémové lišty přes službu přístupnosti. Systémové nastavení nemění a nepotřebuje root.
+
+## Rozestup tlačítek
+
+Výchozí rozestup vychází ze šířky displeje a bočních okrajů Androidu. Domů zůstává uprostřed. Obě krajní ikony i jejich dotykové plochy se posouvají společně. Posuvníkem doleva je přiblížíš ke středu, doprava je od sebe oddálíš. Tlačítka − a + mění rozestup po malých krocích. Změnu vidíš hned i na zapnuté liště. Rozestup se uloží automaticky. Tlačítko **Výchozí** vrátí základní rozestup.
 
 ## Použití
 
