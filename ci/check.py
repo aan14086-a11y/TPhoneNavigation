@@ -155,19 +155,21 @@ def wait_bar(expected, timeout=10):
         time.sleep(.2)
 
 
-def record_unlock():
+def record_cycle():
     try:
-        return subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "screenrecord",
-                                 "--size", "720x1600", "--time-limit", "5",
+        proc = subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "screenrecord",
+                                 "--size", "720x1600", "--time-limit", "11",
                                  "/sdcard/unlock.mp4"])
+        time.sleep(1.3)  # Include the last visible frame before sleeping.
+        return proc
     except OSError as err:
         print("Optional recording unavailable", err, flush=True)
 
 
-def save_unlock(proc):
+def save_cycle(proc, name):
     try:
-        if proc.wait(timeout=8) == 0:
-            adb("pull", "/sdcard/unlock.mp4", "evidence/unlock.mp4")
+        if proc.wait(timeout=12) == 0:
+            adb("pull", "/sdcard/unlock.mp4", f"evidence/{name}.mp4")
     except (OSError, subprocess.SubprocessError) as err:
         print("Optional recording unavailable", err, flush=True)
         if proc.poll() is None:
@@ -175,44 +177,47 @@ def save_unlock(proc):
             proc.wait()
 
 
-def wake(expected, delay, identity=None, record=False):
+def wake(expected, delay, identity=None, name=None):
     shell("input", "keyevent", "KEYCODE_WAKEUP")
-    if record:
-        time.sleep(delay - 1)
-    recorder = record_unlock() if record else None
-    try:
-        time.sleep(1 if record else delay)
-        # This AVD has the default swipe screen with no device credential.
-        if "isStatusBarKeyguard=true" in shell("dumpsys", "window", "policy"):
-            state = panel()
-            if identity:
-                assert state == ("parked", identity), state
-            else:
-                assert state[0] == "absent" or (expected and state[0] == "parked"), state
-            print("TEST hidden while locked", state, flush=True)
-        shell("wm", "dismiss-keyguard")
-        target = "shown" if expected else "absent"
-        restored = wait_bar(target, 25)
+    time.sleep(delay)
+    # This isolated AVD has no PIN or other device credential.
+    policy = shell("dumpsys", "window", "policy")
+    state = panel()
+    if name:
+        Path(f"evidence/{name}-policy.txt").write_text(policy)
+        Path(f"evidence/{name}-awake.png").write_bytes(adb("exec-out", "screencap", "-p"))
+        print("TEST before dismiss", name, state, flush=True)
+    if "isStatusBarKeyguard=true" in policy or name == "swipe":
         if identity:
-            assert restored == identity, ("Window recreated", identity, restored)
-    finally:
-        if recorder:
-            save_unlock(recorder)
+            assert state == ("parked", identity), state
+        else:
+            assert state[0] == "absent" or (expected and state[0] == "parked"), state
+        print("TEST hidden while locked", state, flush=True)
+    shell("wm", "dismiss-keyguard")
+    target = "shown" if expected else "absent"
+    restored = wait_bar(target, 25)
+    if identity:
+        assert restored == identity, ("Window recreated", identity, restored)
     time.sleep(1.3)
     assert panel() == (target, restored)
 
 
-def sleep_cycle(expected, delay, record=False):
+def sleep_cycle(expected, delay, name=None):
     identity = wait_bar("shown" if expected else "absent")
-    shell("input", "keyevent", "KEYCODE_SLEEP")
-    target = "parked" if expected else "absent"
-    assert wait_bar(target) == identity
-    time.sleep(1.3)
-    assert panel() == (target, identity)
-    if expected:
-        Path("evidence/sleep-windows.txt").write_text(shell("dumpsys", "window", "windows"))
-        print("TEST transparent, non-touchable while asleep", identity, flush=True)
-    wake(expected, delay, identity, record)
+    recorder = record_cycle() if name else None
+    try:
+        shell("input", "keyevent", "KEYCODE_POWER" if name == "swipe" else "KEYCODE_SLEEP")
+        target = "parked" if expected else "absent"
+        assert wait_bar(target) == identity
+        time.sleep(1.3)
+        assert panel() == (target, identity)
+        if expected:
+            Path(f"evidence/{name}-sleep-windows.txt").write_text(shell("dumpsys", "window", "windows"))
+            print("TEST transparent, non-touchable while asleep", identity, flush=True)
+        wake(expected, delay, identity, name)
+    finally:
+        if recorder:
+            save_cycle(recorder, name)
     print("TEST wake restored" if expected else "TEST wake stayed off", delay, flush=True)
 
 
@@ -237,7 +242,12 @@ def prepare_restart():
         shell("settings", "put", "global", scale, 1)
     time.sleep(1.2)
     for i, delay in enumerate((.5, 3.5), 1):
-        sleep_cycle(True, delay, record=i == 2)
+        if i == 2:
+            # Exercise a real swipe lock in addition to the AVD default.
+            shell("locksettings", "set-disabled", "false")
+            shell("settings", "put", "secure", "lock_screen_lock_after_timeout", 0)
+            time.sleep(.8)
+        sleep_cycle(True, delay, "swipe" if i == 2 else "default")
         assert "com.android.settings" in focused()
         assert centers("wake " + str(i)) == positions
         capture("10-wake-" + str(i))
