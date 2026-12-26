@@ -104,6 +104,8 @@ def probe_colors(stage, pixel, mask, ink):
     # on the T Phone. Keep color observations separate from input assertions.
     actual = [(pixel(x,1571).hex(), pixel(x,1552).hex()) for x in (180,540)]
     print("PROBE", stage, "mask/ink", actual, "match", actual == [(mask, ink)]*2, flush=True)
+    if stage in ("setup", "selected Settings", "Home", "drawer", "Home restored"):
+        assert actual == [(mask, ink)]*2, (stage, actual)
 
 
 def test_drawer():
@@ -127,6 +129,16 @@ def test_drawer():
     probe_colors("Home restored", restored, "f05123", "f7fafc")
     assert differences(home, restored) < changed, "Home did not close drawer"
     print("TEST launcher drawer and Home restored", flush=True)
+
+def previous_card(destination, stage):
+    # Bring the adjacent card to the center of the phone's overview and
+    # select it by touching the preview, just as on the physical phone.
+    shell("input", "swipe", 158, 738, 648, 738, 430)
+    capture(stage + "-card")
+    tap(350, 702)
+    wait_focus(destination)
+    capture(stage)
+    print("TEST overview selection reached", destination, flush=True)
 
 
 def test_spacing(original):
@@ -548,7 +560,12 @@ try:
     events = shell("dumpsys", "activity", "recents").lower()
     assert "recents" in focus or "launcher" in focus or "isrecentscomponent=true" in events, "Check overview screenshot"
     print("TEST left = Recents", flush=True)
-    launch()
+    previous_card("com.android.settings", "07-settings")
+    probe_colors("selected Settings", display(), "f1e6e5", "656163")
+    tap(180, 1552)
+    wait_focus("launcher", "recents")
+    time.sleep(.6)
+    previous_card(pkg, "07-setup")
     Path("evidence/haptics.txt").write_text(shell("dumpsys", "vibrator_manager"))
     test_spacing(original)
     shell("input", "swipe", 360, 1552, 360, 1552, 1400)

@@ -55,6 +55,7 @@ public final class NavService extends AccessibilityService {
     static final String COLORS = "tphoneColors";
     private boolean colors;
     private Skin scene;
+    private long appEnteredAt;
 
     // Screen broadcasts can arrive while the keyguard is still showing or before
     // SystemUI has recalculated insets. Never treat these transient states as opt-out.
@@ -148,6 +149,7 @@ public final class NavService extends AccessibilityService {
 
     void inSetup() {
         scene = Skin.SETUP;
+        appEnteredAt = SystemClock.uptimeMillis();
         paintBar();
     }
 
@@ -282,6 +284,7 @@ public final class NavService extends AccessibilityService {
         if (!performGlobalAction(action)) {
             stopPanel("Android akci odmítl. Lišta je vypnutá.");
         } else if (colors && !row.gestures()) {
+            appEnteredAt = 0;
             if (action == GLOBAL_ACTION_HOME) scene = Skin.HOME;
             else if (action == GLOBAL_ACTION_RECENTS) scene = null;
             paintBar();
@@ -490,14 +493,25 @@ public final class NavService extends AccessibilityService {
                 || !colors || bar == null || bar.gestures() || parked || !unlocked()) return;
         CharSequence pkg = event.getPackageName();
         if (pkg == null || "com.android.systemui".contentEquals(pkg)) return;
+        if (MainActivity.hasSetupFocus()) {
+            inSetup();
+            return;
+        }
         if (getPackageName().contentEquals(pkg)) {
             if (MainActivity.class.getName().equals(String.valueOf(event.getClassName()))) inSetup();
             return;
         }
         if ("com.android.launcher3".contentEquals(pkg)
                 || "com.google.android.apps.nexuslauncher".contentEquals(pkg)) {
-            scene = launcherScene(event);
+            Skin next = launcherScene(event);
+            // Quickstep also announces its reset to Home *behind* an app
+            // just selected from Overview. Never defer a navigation action.
+            if (next == Skin.HOME && appEnteredAt != 0
+                    && event.getEventTime() - appEnteredAt < 500) return;
+            scene = next;
+            appEnteredAt = 0;
         } else {
+            appEnteredAt = event.getEventTime();
             scene = null;
         }
         paintBar();

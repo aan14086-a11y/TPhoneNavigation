@@ -29,6 +29,8 @@ public final class MainActivity extends Activity {
     private Button primary, restore, settings, navigation;
     private int bottom;
     private LinearLayout gestureOptions, colorOptions;
+    private static MainActivity focusedSetup;
+    static boolean hasSetupFocus() { return focusedSetup != null; }
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             render();
@@ -335,7 +337,18 @@ public final class MainActivity extends Activity {
         tick.run();
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) {
+            focusedSetup = this;
+            if (NavService.current() != null) NavService.current().inSetup();
+        } else if (focusedSetup == this) {
+            focusedSetup = null;
+        }
+    }
+
     @Override protected void onPause() {
+        if (focusedSetup == this) focusedSetup = null;
         status.removeCallbacks(tick);
         super.onPause();
     }
