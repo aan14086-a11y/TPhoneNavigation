@@ -1,7 +1,6 @@
 package eu.tphone.navigation;
 
 import android.content.Context;
-import android.content.res.Resources;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -12,30 +11,18 @@ final class NavRow extends LinearLayout {
     static final String SETTING = "spacingDeltaDp";
     private final boolean preview;
     private final float density;
-    private final int sideInset;
+    // Measured system icon centers at 185 / 359 / 534 on a 720 px Android 15 display.
+    private static final float DEFAULT_STEP = (534f - 185f) / (2 * 720f);
     private int deltaDp;
 
     NavRow(Context context, boolean preview) {
         super(context);
         this.preview = preview;
-        Resources res = context.getResources();
-        density = res.getDisplayMetrics().density;
-        sideInset = readInset(res);
+        density = context.getResources().getDisplayMetrics().density;
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         setOrientation(HORIZONTAL);
         deltaDp = context.getSharedPreferences("navigation", Context.MODE_PRIVATE)
                 .getInt(SETTING, 0);
-    }
-
-    private static int readInset(Resources res) {
-        // Device overlays may customize this dimension or omit it altogether.
-        try {
-            int id = res.getIdentifier("rounded_corner_content_padding", "dimen", "android");
-            if (id != 0) return res.getDimensionPixelSize(id);
-        } catch (Resources.NotFoundException ignored) {
-            // Use the proportional fallback measured on the Android 15 emulator.
-        }
-        return -1;
     }
 
     void setDelta(int value) {
@@ -49,10 +36,8 @@ final class NavRow extends LinearLayout {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int screen = preview ? Math.max(width, Math.min(dm.widthPixels, dm.heightPixels)) : width;
         if (width > 0) {
-            // 1/4, 1/2, 3/4 of the usable width. Home never moves.
-            float inset = sideInset >= 0 && sideInset < screen * .08f
-                    ? sideInset : screen * .015f;
-            float distance = (screen - 2 * inset) / 4f + density * deltaDp;
+            // Keep Home centered and move the two outer hit targets symmetrically.
+            float distance = screen * DEFAULT_STEP + density * deltaDp;
             float target = Math.min(screen / 3f, Math.max(48 * density, distance));
             float gap = target * width / screen;
             if (preview) gap = Math.max(gap, 56 * density);

@@ -4,7 +4,7 @@ Zpět vpravo, Domů uprostřed, Přehled aplikací vlevo. Testovací Android apl
 
 ## Rozestup tlačítek
 
-Výchozí rozestup vychází ze šířky displeje a bočních okrajů Androidu. Domů zůstává uprostřed. Obě krajní ikony i jejich dotykové plochy se posouvají společně. Posuvníkem doleva je přiblížíš ke středu, doprava je od sebe oddálíš. Tlačítka − a + mění rozestup po malých krocích. Změnu vidíš hned i na zapnuté liště. Rozestup se uloží automaticky. Tlačítko **Výchozí** vrátí základní rozestup.
+Výchozí rozestup vychází z poměru naměřeného na emulátoru Androidu 15 a přizpůsobí se šířce displeje. Domů zůstává uprostřed. Obě krajní ikony i jejich dotykové plochy se posouvají společně. Posuvníkem doleva je přiblížíš ke středu, doprava je od sebe oddálíš. Tlačítka − a + mění rozestup po malých krocích. Změnu vidíš hned i na zapnuté liště. Rozestup se uloží automaticky. Tlačítko **Výchozí** vrátí základní rozestup.
 
 ## Vibrace tlačítek
 
