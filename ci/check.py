@@ -290,7 +290,16 @@ def check_restart():
     positions = json.loads(Path("evidence/expected.json").read_text())
     wake(True, 8)
     assert pkg in shell("settings", "get", "secure", "enabled_accessibility_services")
-    assert pkg not in focused()
+    focus = focused()
+    assert pkg not in focus
+    if "Application Not Responding: com.android.systemui}" in focus:
+        # A slow two-core AVD sometimes prompts about SystemUI during startup.
+        # Choose Wait once on this 720x1600 image. Never dismiss an app failure.
+        capture("11-systemui-wait")
+        print("TEST SystemUI slow on this emulator boot, selecting Wait", flush=True)
+        tap(260, 878)
+        time.sleep(2)
+        assert "Application Not Responding" not in focused()
     assert centers("restored after cold boot") == positions
     assert 'name="confirmed" value="true"' in prefs()
     assert 'name="keyHaptics" value="true"' in prefs()
@@ -375,5 +384,10 @@ finally:
     Path("evidence/boot-app-log.txt" if cold else "evidence/app-log.txt").write_text("\n".join(line for line in debug.splitlines()
          if pkg in line or "Accessibility" in line or "NavService" in line))
     crashes = shell("logcat", "-b", "crash", "-d")
+    if cold:
+        events = shell("logcat", "-b", "events", "-d")
+        Path("evidence/boot-events.txt").write_text("\n".join(line for line in events.splitlines()
+              if "am_anr" in line or "am_crash" in line or pkg in line))
+        assert not any("am_anr" in line and pkg in line for line in events.splitlines())
     print(crashes[-1600:])
     assert "Process: " + pkg not in crashes

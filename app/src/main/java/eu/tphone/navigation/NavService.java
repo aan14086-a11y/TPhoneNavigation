@@ -64,12 +64,17 @@ public final class NavService extends AccessibilityService {
         if (current == this && (keep || deadline != 0)) ui.postDelayed(refresh, delay);
     }
 
-    private void retryWhenReady() {
+    private void retryWhenReady(boolean waitingForUnlock) {
         suspendBar();
-        // Check the first few frames of a short unlock transition. Then back off
-        // on a long-lived lock screen. USER_PRESENT always triggers a direct check.
         int n = pendingChecks++;
-        scheduleRefresh(n < 8 ? 16L : Math.min(2000L, 40L << Math.min(6, n - 8)));
+        // A swipe may start several seconds after wake. Keep the fallback
+        // responsive during that interval even if SystemUI delays USER_PRESENT.
+        // Only a warm, locked, interactive display gets these short checks.
+        if (waitingForUnlock && parked) {
+            scheduleRefresh(n < 12 ? 16L : n < 220 ? 40L : n < 340 ? 150L : 750L);
+        } else {
+            scheduleRefresh(n < 8 ? 16L : Math.min(2000L, 40L << Math.min(6, n - 8)));
+        }
     }
 
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
@@ -114,7 +119,9 @@ public final class NavService extends AccessibilityService {
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(Intent.ACTION_USER_UNLOCKED);
         filter.addAction(Intent.ACTION_SCREEN_ON);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, RECEIVER_NOT_EXPORTED);
+        // Only protected OS broadcasts belong in this filter. USER_PRESENT can
+        // originate from SystemUI's own UID. Always recheck the actual keyguard.
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, RECEIVER_EXPORTED);
         else registerReceiver(screen, filter);
         current = this;
         displays.registerDisplayListener(displayListener, ui);
@@ -247,7 +254,7 @@ public final class NavService extends AccessibilityService {
             return;
         }
         if (!unlocked()) {
-            retryWhenReady();
+            retryWhenReady(true);
             return;
         }
         int height = measuredHeight;
@@ -260,7 +267,7 @@ public final class NavService extends AccessibilityService {
             if (stable > 0) height = insets.getInsets(type).bottom;
         }
         if (!validHeight(height)) {
-            if (height == 0) retryWhenReady();
+            if (height == 0) retryWhenReady(false);
             else removeBar();
             return;
         }
