@@ -7,10 +7,13 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.drawable.RippleDrawable;
 import android.view.View;
+import android.view.MotionEvent;
+import android.view.HapticFeedbackConstants;
 import android.widget.Button;
 
 /** A single responsive hit target. No reliance on device fonts for navigation symbols. */
 final class NavKey extends View {
+    static final String HAPTICS = "keyHaptics";
     private static final String[] LABELS = {"Přehled aplikací", "Domů", "Zpět"};
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path arrow = new Path();
@@ -23,10 +26,21 @@ final class NavKey extends View {
         if (preview) {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         } else {
+            setHapticFeedbackEnabled(context.getSharedPreferences("navigation", Context.MODE_PRIVATE)
+                    .getBoolean(HAPTICS, true));
             setContentDescription(LABELS[index]);
             setFocusable(true);
             setBackground(new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), null, null));
         }
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        // Use the system's key-down effect only. Keep normal click and long-press dispatch.
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && isClickable()
+                && isEnabled() && isHapticFeedbackEnabled()) {
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        }
+        return super.onTouchEvent(event);
     }
 
     @Override public CharSequence getAccessibilityClassName() {

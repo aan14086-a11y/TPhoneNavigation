@@ -83,6 +83,13 @@ def test_spacing(original):
     pixel = display()
     thumb = max(groups(y for y in range(495, 880) if mint(pixel(360,y))), key=len)
     y = (thumb[0] + thumb[-1]) // 2
+    toggle_y = y + 96
+    tap(620, toggle_y)
+    assert 'name="keyHaptics" value="false"' in shell("run-as", pkg, "cat", "shared_prefs/navigation.xml")
+    capture("04-haptics-off")
+    tap(620, toggle_y)
+    assert 'name="keyHaptics" value="true"' in shell("run-as", pkg, "cat", "shared_prefs/navigation.xml")
+    print("TEST haptics off/on saved", flush=True)
     tap(200, y)
     narrow = centers("narrow")
     assert narrow[0] > default[0]+12 and narrow[2] < default[2]-12
@@ -157,6 +164,7 @@ try:
     assert "recents" in focus or "launcher" in focus or "isrecentscomponent=true" in events, "Check overview screenshot"
     print("TEST left = Recents", flush=True)
     launch()
+    Path("evidence/haptics.txt").write_text(shell("dumpsys", "vibrator_manager"))
     test_spacing(original)
     shell("input", "swipe", 360, 1552, 360, 1552, 1400)
     capture("08-restored")

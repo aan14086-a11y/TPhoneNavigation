@@ -17,6 +17,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.content.SharedPreferences;
 import android.widget.TextView;
 
@@ -59,7 +60,7 @@ public final class MainActivity extends Activity {
         });
         LinearLayout content = column(18, 18);
         scroll.addView(content, new ScrollView.LayoutParams(-1,-2));
-        text(content,"T PHONE NAVIGATION     /     1.2",12,MINT,true,0).setLetterSpacing(.08f);
+        text(content,"T PHONE NAVIGATION     /     1.2.1",12,MINT,true,0).setLetterSpacing(.08f);
         text(content,"Zpět vpravo",32,WHITE,true,8);
         text(content,"Na výšku se prohodí krajní tlačítka. Na šířku zůstane původní ovládání.",15,GREY,false,6);
 
@@ -80,6 +81,7 @@ public final class MainActivity extends Activity {
         put(card,keys,0,dp(36));
         put(card,labels,2,-2);
         spacingControls(card, keys, labels);
+        hapticControl(card);
         status = text(content,"",19,WHITE,true,18);
         details = text(content,"",15,GREY,false,6);
         primary = button(content,true,16);
@@ -103,6 +105,26 @@ public final class MainActivity extends Activity {
         });
         settings.setOnClickListener(v -> openSettings());
         setContentView(scroll);
+    }
+
+    private void hapticControl(LinearLayout card) {
+        SharedPreferences prefs = getSharedPreferences("navigation", MODE_PRIVATE);
+        Switch toggle = new Switch(this);
+        toggle.setText("Vibrace tlačítek");
+        toggle.setTextColor(WHITE);
+        toggle.setTextSize(15);
+        toggle.setMinHeight(dp(48));
+        toggle.setPadding(dp(6),0,dp(6),0);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        toggle.setThumbTintList(new ColorStateList(states, new int[]{MINT,GREY}));
+        toggle.setTrackTintList(new ColorStateList(states, new int[]{0xFF307B73,0xFF586773}));
+        toggle.setChecked(prefs.getBoolean(NavKey.HAPTICS, true));
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean(NavKey.HAPTICS,checked).apply();
+            NavService service = NavService.current();
+            if (service != null) service.setHaptics(checked);
+        });
+        put(card,toggle,0,-2);
     }
 
     private void spacingControls(LinearLayout card, NavRow keys, NavRow labels) {

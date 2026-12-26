@@ -61,6 +61,13 @@ public final class NavService extends AccessibilityService {
         refreshBar();
     }
 
+    void setHaptics(boolean enabled) {
+        if (bar == null) return;
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            bar.getChildAt(i).setHapticFeedbackEnabled(enabled);
+        }
+    }
+
     void setSpacing(int deltaDp) {
         if (bar != null) bar.setDelta(deltaDp);
     }
