@@ -28,6 +28,7 @@ public final class MainActivity extends Activity {
     private TextView status, details, mode;
     private Button primary, restore, settings, navigation;
     private int bottom;
+    private LinearLayout gestureOptions;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             render();
@@ -62,7 +63,7 @@ public final class MainActivity extends Activity {
         });
         LinearLayout content = column(18, 18);
         scroll.addView(content, new ScrollView.LayoutParams(-1,-2));
-        text(content,"T PHONE NAVIGATION     /     1.3.0",12,MINT,true,0).setLetterSpacing(.08f);
+        text(content,"T PHONE NAVIGATION     /     1.3.1",12,MINT,true,0).setLetterSpacing(.08f);
         text(content,"Zpět vpravo",32,WHITE,true,8);
         mode = text(content,"",15,GREY,false,6);
 
@@ -93,6 +94,10 @@ public final class MainActivity extends Activity {
         navigation.setText("Navigace systému");
         settings = button(content,false,10);
         settings.setText("Nastavení přístupnosti");
+        gestureOptions = column(10,10);
+        gestureOptions.setBackground(round(CARD,20));
+        put(content,gestureOptions,14,-2);
+        gestureControls(gestureOptions);
         text(content,"Rychlé vypnutí",16,WHITE,true,22);
         text(content,"Podrž Domů. Zůstane ovládání zvolené v Androidu. Na šířku a při zamčení se tlačítka aplikace skryjí.",14,GREY,false,4);
         primary.setOnClickListener(v -> {
@@ -112,10 +117,60 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
     }
 
-    private void hapticControl(LinearLayout card) {
+    private void gestureControls(LinearLayout card) {
         SharedPreferences prefs = getSharedPreferences("navigation", MODE_PRIVATE);
+        Switch stroke = toggle(card, "Tmavý obrys ikon", prefs.getBoolean(NavKey.OUTLINE, true));
+        stroke.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean(NavKey.OUTLINE,checked).apply();
+            NavService service = NavService.current();
+            if (service != null) service.setOutline(checked);
+        });
+        text(card,"Bez obrysu mohou bílé ikony na světlém pozadí splývat.",13,GREY,false,0);
+        if (Build.VERSION.SDK_INT < 33) return;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView position = new TextView(this);
+        position.setText("Výška tlačítek");
+        position.setTextColor(WHITE);
+        position.setTextSize(15);
+        row.addView(position,new LinearLayout.LayoutParams(0,-2,1));
+        Button reset = compactButton("Výchozí","Obnovit výšku tlačítek",14);
+        row.addView(reset,new LinearLayout.LayoutParams(-2,-2));
+        put(card,row,10,-2);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        Button lower = compactButton("↓","Posunout níž",22);
+        Button higher = compactButton("↑","Posunout výš",22);
+        SeekBar lift = new SeekBar(this);
+        lift.setMax(28);
+        lift.setContentDescription("Výška tlačítek");
+        lift.setProgress(16 + prefs.getInt(NavRow.LIFT, 0));
+        lift.setProgressTintList(ColorStateList.valueOf(MINT));
+        lift.setThumbTintList(ColorStateList.valueOf(MINT));
+        lift.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF698294));
+        controls.addView(lower,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        controls.addView(lift,new LinearLayout.LayoutParams(0,dp(48),1));
+        controls.addView(higher,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        put(card,controls,0,-2);
+        lift.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar view, int value, boolean fromUser) {
+                int offset = value - 16;
+                prefs.edit().putInt(NavRow.LIFT, offset).apply();
+                NavService service = NavService.current();
+                if (service != null) service.setLift(offset);
+            }
+            @Override public void onStartTrackingTouch(SeekBar view) {}
+            @Override public void onStopTrackingTouch(SeekBar view) {}
+        });
+        lower.setOnClickListener(v -> lift.incrementProgressBy(-1));
+        higher.setOnClickListener(v -> lift.incrementProgressBy(1));
+        reset.setOnClickListener(v -> lift.setProgress(16));
+        text(card,"Příliš nízko může Android zaměnit klepnutí za gesto. V takovém případě posuň tlačítka výš.",13,GREY,false,4);
+    }
+
+    private Switch toggle(LinearLayout card, String label, boolean checked) {
         Switch toggle = new Switch(this);
-        toggle.setText("Vibrace tlačítek");
+        toggle.setText(label);
         toggle.setTextColor(WHITE);
         toggle.setTextSize(15);
         toggle.setMinHeight(dp(48));
@@ -123,13 +178,19 @@ public final class MainActivity extends Activity {
         int[][] states = {{android.R.attr.state_checked}, {}};
         toggle.setThumbTintList(new ColorStateList(states, new int[]{MINT,GREY}));
         toggle.setTrackTintList(new ColorStateList(states, new int[]{0xFF307B73,0xFF586773}));
-        toggle.setChecked(prefs.getBoolean(NavKey.HAPTICS, true));
+        toggle.setChecked(checked);
+        put(card,toggle,0,-2);
+        return toggle;
+    }
+
+    private void hapticControl(LinearLayout card) {
+        SharedPreferences prefs = getSharedPreferences("navigation", MODE_PRIVATE);
+        Switch toggle = toggle(card, "Vibrace tlačítek", prefs.getBoolean(NavKey.HAPTICS, true));
         toggle.setOnCheckedChangeListener((button, checked) -> {
             prefs.edit().putBoolean(NavKey.HAPTICS,checked).apply();
             NavService service = NavService.current();
             if (service != null) service.setHaptics(checked);
         });
-        put(card,toggle,0,-2);
     }
 
     private void spacingControls(LinearLayout card, NavRow keys, NavRow labels) {
@@ -224,6 +285,7 @@ public final class MainActivity extends Activity {
         boolean supported = s != null && suitable(s);
         boolean gesture = bottom >= dp(18) && bottom < dp(32);
         if (active && supported) s.rememberInset(bottom);
+        gestureOptions.setVisibility(gesture ? View.VISIBLE : View.GONE);
         mode.setText(gesture
                 ? "Gesta jsou zapnutá. Tři tlačítka se zobrazí přímo nad tapetou."
                 : "Pro průhlednou lištu zvol v Navigaci systému gesta. Tlačítka zůstanou v aplikaci.");
@@ -238,7 +300,7 @@ public final class MainActivity extends Activity {
         } else if (active) {
             status.setText(s.visible() ? "Lišta je zapnutá" : "Lišta je pozastavená");
             details.setText(!s.visible() ? "Lišta čeká na odemčení a spodní navigační oblast na výšku."
-                    : gesture ? "Klepni na ikonu jako dřív. Pod tlačítky může zůstat tenká čárka Androidu."
+                    : gesture ? "Tlačítka reagují bez čekání. Výšku a obrys ikon můžeš změnit níže. Čárku zobrazuje Android."
                     : "Malé podklady zakrývají původní tlačítka. Při odemčení je můžeš na okamžik zahlédnout.");
         } else if (!supported) {
             status.setText("Chybí prostor pro lištu");

@@ -19,7 +19,9 @@ final class NavKey extends View {
     private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path arrow = new Path();
     private final int index;
+    static final String OUTLINE = "keyOutline";
     private final boolean gesture;
+    private boolean hasOutline;
 
     NavKey(Context context, int index, boolean preview) {
         this(context, index, preview, false);
@@ -29,6 +31,8 @@ final class NavKey extends View {
         super(context);
         this.index = index;
         this.gesture = gesture;
+        hasOutline = gesture && context.getSharedPreferences("navigation", Context.MODE_PRIVATE)
+                .getBoolean(OUTLINE, true);
         outline.setColor(0xE6263039);
         outline.setStyle(Paint.Style.STROKE);
         outline.setStrokeJoin(Paint.Join.ROUND);
@@ -43,6 +47,11 @@ final class NavKey extends View {
             setFocusable(true);
             setBackground(new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), null, null));
         }
+    }
+
+    void setOutline(boolean enabled) {
+        hasOutline = enabled;
+        invalidate();
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -64,8 +73,8 @@ final class NavKey extends View {
         float x = getWidth() / 2f, y = getHeight() / 2f;
         float r = Math.min(7.5f * density, Math.min(x,y) * .55f);
         if (gesture) {
-            r = Math.min(7f * density, y * .60f);
-            symbol(canvas, x, y, r, outline);
+            r = Math.min(7f * density, y * .69f);
+            if (hasOutline) symbol(canvas, x, y, r, outline);
         }
         symbol(canvas, x, y, r, ink);
     }

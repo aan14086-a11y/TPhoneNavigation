@@ -150,7 +150,7 @@ def panel(height=None):
     # Check the window itself too. A newly added window can reuse its service token.
     identity = (re.match(r"Window\{(\w+)", row)[1],
                 re.search(r"mToken=WindowToken\{(\w+)", row)[1])
-    if height is not None and not re.search(rf"frame=\[\d+,{1572-height}\]\[\d+,1572\]", row):
+    if height is not None and not re.search(rf"frame=\[\d+,{1536-height}\]\[\d+,1536\]", row):
         return "transition", identity
     alpha = re.search(r"\b(?:alpha|mAlpha)=([\d.]+)", row)
     opacity = float(alpha[1]) if alpha else 1.0  # default omitted in dumpsys
@@ -349,14 +349,14 @@ def wait_focus(*names):
 
 def check_gesture_home(positions, stage):
     wait_focus("launcher")
-    wait_bar("shown", height=48)
+    wait_bar("shown", height=40)
     capture(stage)
     pixel = display()
-    # On this 320 dpi guest the navigation inset is 24 dp. The touch targets
-    # and glyphs are above the native handle. The launcher shows through.
+    # The mandatory swipe inset is 32 dp on the 320 dpi guest. The entire
+    # 20 dp row sits above it. The launcher shows through.
     for x in positions:
-        assert min(pixel(x,1548)) > 224, (stage, x, pixel(x,1548))
-    background = {x: pixel(x,1548) for x in (185, 204, 266, 294, 426, 454, 516, 534)}
+        assert min(pixel(x,1516)) > 224, (stage, x, pixel(x,1516))
+    background = {x: pixel(x,1516) for x in (185, 204, 266, 294, 426, 454, 516, 534)}
     assert len(set(background.values())) >= 3, ("Solid background", stage, background)
     # The old outer glyphs were centered at x=185 and 534. Detect a stock
     # icon by contrast against wallpaper samples immediately to either side.
@@ -373,7 +373,7 @@ def test_gestures(positions):
           "com.android.internal.systemui.navbar.gestural")
     time.sleep(4)
     Path("evidence/gesture-windows.txt").write_text(shell("dumpsys", "window", "windows"))
-    wait_bar("shown", timeout=20, height=48)
+    wait_bar("shown", timeout=20, height=40)
     assert shell("settings", "get", "secure", "navigation_mode") == "2"
     check_gesture_home(positions, "12-gesture-home")
     sleep_cycle(True, 3.5, "gestures")
@@ -382,9 +382,9 @@ def test_gestures(positions):
                                 (("launcher",), ("launcher",), ("launcher","recents"))):
         shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
         wait_focus("com.android.settings")
-        wait_bar("shown", height=48)
+        wait_bar("shown", height=40)
         time.sleep(1.6)
-        tap(x, 1548)
+        tap(x, 1516)
         Path(f"evidence/gesture-{name}-haptics.txt").write_text(shell("dumpsys", "vibrator_manager"))
         try:
             wait_focus(*targets)
@@ -402,7 +402,7 @@ def test_gestures(positions):
                 capture("guest-app-switch")
                 shell("input", "keyevent", "KEYCODE_HOME")
                 time.sleep(2)
-                tap(x, 1548)
+                tap(x, 1516)
                 time.sleep(1.5)
                 print("TEST diagnostic Recents from Home", focused(), flush=True)
                 capture("guest-overview-from-home")
@@ -412,14 +412,14 @@ def test_gestures(positions):
     shell("input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
     behind = check_gesture_home(positions, "15-gesture-before-stop")
-    shell("input", "swipe", 360, 1548, 360, 1548, 1400)
+    shell("input", "swipe", 360, 1516, 360, 1516, 1400)
     wait_bar("absent")
     wait_focus("launcher")
     time.sleep(2)
     capture("16-gesture-stopped")
     pixel = display()
     # Allow for wallpaper panning and the native handle's appearance animation.
-    deltas = [max(abs(a-b) for a,b in zip(rgb, pixel(x,1548))) for x,rgb in behind.items()]
+    deltas = [max(abs(a-b) for a,b in zip(rgb, pixel(x,1516))) for x,rgb in behind.items()]
     print("TEST gesture wallpaper differences", deltas, flush=True)
     assert sorted(deltas)[3] < 40, deltas
     assert 'name="confirmed" value="true"' not in prefs()
@@ -427,13 +427,15 @@ def test_gestures(positions):
     # Check a fresh trial when Android is already in gesture mode.
     launch()
     click_primary()
-    wait_bar("shown", height=48)
+    wait_bar("shown", height=40)
     click_primary()
     assert 'name="confirmed" value="true"' in prefs()
-    tap(360, 1548)
+    tap(360, 1516)
     wait_focus("launcher")
     check_gesture_home(positions, "17-gesture-confirmed")
     print("TEST start in gestures OK", flush=True)
+    from gesture_checks import check_handle
+    check_handle(shell, capture, tap, focused, display, positions, 1516)
 
 
 cold = "--cold-boot" in sys.argv

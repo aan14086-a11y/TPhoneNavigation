@@ -35,7 +35,7 @@ public final class NavService extends AccessibilityService {
         if (this.deadline != 0) stopPanel("Zkouška skončila. Lišta je vypnutá.");
     };
     private final Runnable refresh = this::refreshBar;
-    private Runnable pendingAction;
+    private int liftDp;
     private WindowManager windows;
     private NavRow bar;
     private boolean parked;
@@ -128,7 +128,20 @@ public final class NavService extends AccessibilityService {
         displays.registerDisplayListener(displayListener, ui);
         keep = getSharedPreferences("navigation", MODE_PRIVATE).getBoolean(ENABLED, false);
         measuredHeight = getSharedPreferences("navigation", MODE_PRIVATE).getInt("height", 0);
+        liftDp = getSharedPreferences("navigation", MODE_PRIVATE).getInt(NavRow.LIFT, 0);
         stateChanged();
+    }
+
+    void setLift(int dp) {
+        liftDp = dp;
+        if (bar != null && bar.gestures()) scheduleRefresh(0);
+    }
+
+    void setOutline(boolean enabled) {
+        if (bar == null) return;
+        for (int i = 0; i < bar.getChildCount(); ++i) {
+            ((NavKey) bar.getChildAt(i)).setOutline(enabled);
+        }
     }
 
     void setHaptics(boolean enabled) {
@@ -225,37 +238,15 @@ public final class NavService extends AccessibilityService {
         return current == this && bar == row && visible() && interactive() && unlocked();
     }
 
-    private void cancelAction() {
-        if (pendingAction != null) ui.removeCallbacks(pendingAction);
-        pendingAction = null;
-    }
-
     private void onKeyClick(NavRow row, int action) {
-        if (!canUse(row)) return;
-        cancelAction();
-        Runnable invoke = () -> {
-            pendingAction = null;
-            if (canUse(row) && !performGlobalAction(action)) {
-                stopPanel("Android akci odmítl. Lišta je vypnutá.");
-            }
-        };
-        // Let the launcher's swipe recognizer finish handling the tap before
-        // requesting a new transition. Haptic feedback still fires on key down.
-        if (row.gestures() && action != GLOBAL_ACTION_BACK) {
-            pendingAction = invoke;
-            // A tap in the system swipe strip can start a short-lived overview
-            // transition. If we send Home or Recents inside it, the launcher
-            // can cancel our command when it cancels that transition.
-            ui.postDelayed(invoke, 500L);
-        } else {
-            invoke.run();
+        if (canUse(row) && !performGlobalAction(action)) {
+            stopPanel("Android akci odmítl. Lišta je vypnutá.");
         }
     }
 
     // Keep only an already confirmed window warm. A trial is still disposable.
     // Never leave an invisible touch target over the system controls.
     private void suspendBar() {
-        cancelAction();
         ui.removeCallbacks(refresh);
         if (keep && bar != null && bar.isAttachedToWindow()) setParked(true);
         else removeBar();
@@ -315,8 +306,11 @@ public final class NavService extends AccessibilityService {
             return;
         }
         int height = measuredHeight;
+        int mandatory = 0;
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsets insets = windows.getCurrentWindowMetrics().getWindowInsets();
+            mandatory = insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.mandatorySystemGestures()).bottom;
             int type = WindowInsets.Type.navigationBars();
             int stable = insets.getInsetsIgnoringVisibility(type).bottom;
             // Some devices provide no navbar insets to windows above SystemUI.
@@ -332,15 +326,24 @@ public final class NavService extends AccessibilityService {
         int density = getResources().getDisplayMetrics().densityDpi;
         // Android's standard gesture strip is 24 dp vs 48 dp for buttons.
         // The gesture row has three separate small touch regions.
-        boolean gesture = height < 32 * getResources().getDisplayMetrics().density;
+        float scale = getResources().getDisplayMetrics().density;
+        boolean gesture = height < 32 * scale;
+        int gap = 0;
+        if (gesture && Build.VERSION.SDK_INT >= 33) {
+            // Keep the entire default target outside the launcher's swipe region.
+            // A smaller inset is sometimes reported while the IME is open.
+            int safe = Math.max(Math.round(32 * scale), Math.min(mandatory, Math.round(48 * scale)));
+            gap = Math.max(Math.round(16 * scale), safe + Math.round(liftDp * scale));
+            height = Math.round(20 * scale);
+        }
         if (bar != null && bar.isAttachedToWindow() && bar.getLayoutParams().height == height
-                && barDensity == density) {
+                && barDensity == density && bar.gestures() == gesture && bar.bottomGap() == gap) {
             setParked(false);
             if (bar != null && gesture) resizeGestureRow();
             return;
         }
         removeBar();
-        NavRow row = new NavRow(this, false, gesture);
+        NavRow row = new NavRow(this, false, gesture, gap);
         for (int i = 0; i < ACTIONS.length; i++) {
             NavKey key = new NavKey(this, i, false, gesture);
             final int action = ACTIONS[i];
@@ -416,7 +419,6 @@ public final class NavService extends AccessibilityService {
     }
 
     private void removeBar() {
-        cancelAction();
         ui.removeCallbacks(refresh);
         LinearLayout old = bar;
         bar = null;

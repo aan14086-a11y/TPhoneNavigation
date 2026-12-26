@@ -15,6 +15,8 @@ final class NavRow extends LinearLayout {
     static final String SETTING = "spacingDeltaDp";
     private final boolean preview;
     private final boolean gesture;
+    static final String LIFT = "gestureLift";
+    private final int gapFromBottom;
     private final float density;
     private final Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
     // Measured system icon centers at 185 / 359 / 534 on a 720 px Android 15 display.
@@ -22,13 +24,14 @@ final class NavRow extends LinearLayout {
     private int deltaDp;
 
     NavRow(Context context, boolean preview) {
-        this(context, preview, false);
+        this(context, preview, false, 0);
     }
 
-    NavRow(Context context, boolean preview, boolean gesture) {
+    NavRow(Context context, boolean preview, boolean gesture, int offset) {
         super(context);
         this.preview = preview;
         this.gesture = gesture;
+        this.gapFromBottom = offset;
         mask.setColor(0xFF202A34);
         setWillNotDraw(preview || gesture);
         density = context.getResources().getDisplayMetrics().density;
@@ -47,11 +50,7 @@ final class NavRow extends LinearLayout {
 
     boolean gestures() { return gesture; }
 
-    // At 24 dp the stock handle runs through the middle of the inset.
-    // Put the circles just above it at roughly the original buttons' height.
-    int bottomGap() {
-        return gesture && Build.VERSION.SDK_INT >= 33 ? Math.round(14 * density) : 0;
-    }
+    int bottomGap() { return gapFromBottom; }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);

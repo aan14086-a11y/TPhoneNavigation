@@ -1,4 +1,4 @@
-# T Phone Navigation 1.3.0
+# T Phone Navigation 1.3.1
 
 Přehled aplikací vlevo, Domů uprostřed, Zpět vpravo. Klepací tlačítka se zobrazují na výšku přes službu přístupnosti. Aplikace sama nemění navigaci Androidu. Root není potřeba.
 
@@ -6,7 +6,11 @@ Přehled aplikací vlevo, Domů uprostřed, Zpět vpravo. Klepací tlačítka se
 
 Pro zobrazení tapety pod tlačítky otevři v aplikaci **Navigace systému** a vyber **Navigace gesty**. Pokud se otevře hlavní nastavení, vyhledej v něm „Navigace systému“. Přepni se zpět do aplikace a zapni lištu. Tlačítka ovládáš klepnutím jako dřív. Android už při odemčení nevykresluje trojici v opačném pořadí. Vlastní tlačítka se objeví po odemčení, krátce tedy může být vidět jen tenká systémová čárka. Na ploše je pod ikonami přímo tapeta, v aplikacích jejich vlastní pozadí.
 
-V režimu gest jsou ikony nad čárkou. Na Androidu 15 jsou aktivní jen tři menší oblasti kolem ikon. Mohou překrýt část spodního okraje aplikace. Systémová gesta zůstávají dostupná. Domů a Přehled v tomto režimu počkají půl sekundy, aby je nerušilo dokončení systémového gesta. Vibrace při dotyku a povel Zpět jsou okamžité. Pokud tlačítka na tvém telefonu nefungují spolehlivě, zvol v Navigaci systému znovu tři tlačítka. Tehdy malá tmavá pole překryjí původní ikony, okolí zůstane průhledné. Při odemčení můžeš v tomto režimu krátce zahlédnout původní pořadí.
+V režimu gest na Androidu 15 je celá řada s tlačítky ve výchozí poloze nad oblastí vyhrazenou pro gesta. Aplikace odešle povel rovnou po klepnutí, vibrace proběhne už při dotyku. Klepnutí mezi ikonami prochází do aplikace pod nimi. Přímo pod ikonami se ovládací prvky mohou překrývat. Posuvníkem **Výška tlačítek** můžeš řadu posunout. Příliš nízká poloha může rušit přechod domů nebo přehled aplikací. Tlačítko **Výchozí** vedle posuvníku vrací doporučenou výšku.
+
+Přepínač **Tmavý obrys ikon** vypíná pouze tenkou konturu. Na světlé ploše ji doporučujeme ponechat zapnutou. V režimu gest aplikace nekreslí žádnou plochu za ikonami. Čárku pod tlačítky vykresluje Android. Aplikace sama nevypíná žádné systémové funkce.
+
+Pokud tlačítka na tvém telefonu nefungují spolehlivě, zvol v Navigaci systému znovu tři tlačítka. Tehdy malá tmavá pole překryjí původní ikony, okolí zůstane průhledné. Při odemčení můžeš v tomto režimu krátce zahlédnout původní pořadí.
 
 ## Probuzení a restart
 
