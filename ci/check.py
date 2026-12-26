@@ -150,7 +150,7 @@ def panel(height=None):
     # Check the window itself too. A newly added window can reuse its service token.
     identity = (re.match(r"Window\{(\w+)", row)[1],
                 re.search(r"mToken=WindowToken\{(\w+)", row)[1])
-    if height is not None and not re.search(rf"frame=\[\d+,{1536-height}\]\[\d+,1536\]", row):
+    if height is not None and not re.search(rf"frame=\[\d+,{1500-height}\]\[\d+,1500\]", row):
         return "transition", identity
     alpha = re.search(r"\b(?:alpha|mAlpha)=([\d.]+)", row)
     opacity = float(alpha[1]) if alpha else 1.0  # default omitted in dumpsys
@@ -352,12 +352,13 @@ def check_gesture_home(positions, stage):
     wait_bar("shown", height=40)
     capture(stage)
     pixel = display()
-    # The mandatory swipe inset is 32 dp on the 320 dpi guest. The entire
+    # Quickstep may monitor touches above the mandatory swipe inset. The
     # 20 dp row sits above it. The launcher shows through.
     for x in positions:
-        assert min(pixel(x,1516)) > 224, (stage, x, pixel(x,1516))
-    background = {x: pixel(x,1516) for x in (185, 204, 266, 294, 426, 454, 516, 534)}
-    assert len(set(background.values())) >= 3, ("Solid background", stage, background)
+        assert min(pixel(x,1480)) > 224, (stage, x, pixel(x,1480))
+    background = {x: pixel(x,1480) for x in (185, 204, 266, 294, 426, 454, 516, 534)}
+    # The Pixel launcher also has a flat white search field here. Compare to the
+    # actual underlying surface when the bar is switched off below.
     # The old outer glyphs were centered at x=185 and 534. Detect a stock
     # icon by contrast against wallpaper samples immediately to either side.
     for x in (185, 534):
@@ -378,13 +379,26 @@ def test_gestures(positions):
     check_gesture_home(positions, "12-gesture-home")
     sleep_cycle(True, 3.5, "gestures")
     check_gesture_home(positions, "13-gesture-unlocked")
+    from gesture_checks import check_handle
+    check_handle(shell, capture, tap, focused, display, positions, 1480)
+    launch()
+    time.sleep(1)
+    dump = shell("dumpsys", "activity", "service", "TouchInteractionService")
+    Path("evidence/guest-swipe-regions.txt").write_text(dump)
+    for y in (1560, 1532, 1516, 1504, 1500, 1496, 1480, 1460, 1440, 1400, 1350, 1300):
+        before = shell("logcat", "-d", "-s", "ActivityTracker:D").count("OtherActivityInputConsumer.startTouchTracking")
+        tap(46, y)
+        after = shell("logcat", "-d", "-s", "ActivityTracker:D").count("OtherActivityInputConsumer.startTouchTracking")
+        print("PROBE", y, "Quickstep gestures", after - before, flush=True)
+    shell("input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
     for x, name, targets in zip(positions[::-1], ("back", "home", "recents"),
                                 (("launcher",), ("launcher",), ("launcher","recents"))):
         shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
         wait_focus("com.android.settings")
         wait_bar("shown", height=40)
         time.sleep(1.6)
-        tap(x, 1516)
+        tap(x, 1480)
         Path(f"evidence/gesture-{name}-haptics.txt").write_text(shell("dumpsys", "vibrator_manager"))
         try:
             wait_focus(*targets)
@@ -402,7 +416,7 @@ def test_gestures(positions):
                 capture("guest-app-switch")
                 shell("input", "keyevent", "KEYCODE_HOME")
                 time.sleep(2)
-                tap(x, 1516)
+                tap(x, 1480)
                 time.sleep(1.5)
                 print("TEST diagnostic Recents from Home", focused(), flush=True)
                 capture("guest-overview-from-home")
@@ -412,14 +426,14 @@ def test_gestures(positions):
     shell("input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
     behind = check_gesture_home(positions, "15-gesture-before-stop")
-    shell("input", "swipe", 360, 1516, 360, 1516, 1400)
+    shell("input", "swipe", 360, 1480, 360, 1480, 1400)
     wait_bar("absent")
     wait_focus("launcher")
     time.sleep(2)
     capture("16-gesture-stopped")
     pixel = display()
     # Allow for wallpaper panning and the native handle's appearance animation.
-    deltas = [max(abs(a-b) for a,b in zip(rgb, pixel(x,1516))) for x,rgb in behind.items()]
+    deltas = [max(abs(a-b) for a,b in zip(rgb, pixel(x,1480))) for x,rgb in behind.items()]
     print("TEST gesture wallpaper differences", deltas, flush=True)
     assert sorted(deltas)[3] < 40, deltas
     assert 'name="confirmed" value="true"' not in prefs()
@@ -430,12 +444,10 @@ def test_gestures(positions):
     wait_bar("shown", height=40)
     click_primary()
     assert 'name="confirmed" value="true"' in prefs()
-    tap(360, 1516)
+    tap(360, 1480)
     wait_focus("launcher")
     check_gesture_home(positions, "17-gesture-confirmed")
     print("TEST start in gestures OK", flush=True)
-    from gesture_checks import check_handle
-    check_handle(shell, capture, tap, focused, display, positions, 1516)
 
 
 cold = "--cold-boot" in sys.argv

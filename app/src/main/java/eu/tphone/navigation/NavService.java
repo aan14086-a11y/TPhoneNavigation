@@ -332,7 +332,7 @@ public final class NavService extends AccessibilityService {
         if (gesture && Build.VERSION.SDK_INT >= 33) {
             // Keep the entire default target outside the launcher's swipe region.
             // A smaller inset is sometimes reported while the IME is open.
-            int safe = Math.max(Math.round(32 * scale), Math.min(mandatory, Math.round(48 * scale)));
+            int safe = Math.max(Math.round(50 * scale), Math.min(mandatory, Math.round(64 * scale)));
             gap = Math.max(Math.round(16 * scale), safe + Math.round(liftDp * scale));
             height = Math.round(20 * scale);
         }

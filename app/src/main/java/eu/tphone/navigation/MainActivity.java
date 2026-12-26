@@ -142,9 +142,9 @@ public final class MainActivity extends Activity {
         Button lower = compactButton("↓","Posunout níž",22);
         Button higher = compactButton("↑","Posunout výš",22);
         SeekBar lift = new SeekBar(this);
-        lift.setMax(28);
+        lift.setMax(54);
         lift.setContentDescription("Výška tlačítek");
-        lift.setProgress(16 + prefs.getInt(NavRow.LIFT, 0));
+        lift.setProgress(34 + prefs.getInt(NavRow.LIFT, 0));
         lift.setProgressTintList(ColorStateList.valueOf(MINT));
         lift.setThumbTintList(ColorStateList.valueOf(MINT));
         lift.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF698294));
@@ -154,7 +154,7 @@ public final class MainActivity extends Activity {
         put(card,controls,0,-2);
         lift.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar view, int value, boolean fromUser) {
-                int offset = value - 16;
+                int offset = value - 34;
                 prefs.edit().putInt(NavRow.LIFT, offset).apply();
                 NavService service = NavService.current();
                 if (service != null) service.setLift(offset);
@@ -164,7 +164,7 @@ public final class MainActivity extends Activity {
         });
         lower.setOnClickListener(v -> lift.incrementProgressBy(-1));
         higher.setOnClickListener(v -> lift.incrementProgressBy(1));
-        reset.setOnClickListener(v -> lift.setProgress(16));
+        reset.setOnClickListener(v -> lift.setProgress(34));
         text(card,"Příliš nízko může Android zaměnit klepnutí za gesto. V takovém případě posuň tlačítka výš.",13,GREY,false,4);
     }
 
