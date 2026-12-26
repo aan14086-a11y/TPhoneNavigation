@@ -381,15 +381,8 @@ def test_gestures(positions):
     check_gesture_home(positions, "13-gesture-unlocked")
     from gesture_checks import check_handle
     check_handle(shell, capture, tap, focused, display, positions, 1480)
-    launch()
-    time.sleep(1)
     dump = shell("dumpsys", "activity", "service", "TouchInteractionService")
     Path("evidence/guest-swipe-regions.txt").write_text(dump)
-    for y in (1560, 1532, 1516, 1504, 1500, 1496, 1480, 1460, 1440, 1400, 1350, 1300):
-        before = shell("logcat", "-d", "-s", "ActivityTracker:D").count("OtherActivityInputConsumer.startTouchTracking")
-        tap(46, y)
-        after = shell("logcat", "-d", "-s", "ActivityTracker:D").count("OtherActivityInputConsumer.startTouchTracking")
-        print("PROBE", y, "Quickstep gestures", after - before, flush=True)
     shell("input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
     for x, name, targets in zip(positions[::-1], ("back", "home", "recents"),
@@ -448,6 +441,54 @@ def test_gestures(positions):
     wait_focus("launcher")
     check_gesture_home(positions, "17-gesture-confirmed")
     print("TEST start in gestures OK", flush=True)
+    launch()
+    wait_focus(pkg)
+    shell("input", "swipe", 400, 1350, 400, 245, 480)
+    time.sleep(1)
+    capture("18-gesture-controls")
+    pixel = display()
+    # The lift slider is the wide mint line in the lower settings card.
+    rows = [y for y in range(720, 1400) if all(mint(pixel(x,y)) for x in (210,255,310,350))]
+    assert rows, "Height slider not visible"
+    y = (rows[0]+rows[-1])//2
+    print("TEST lift", y, flush=True)
+    tap(610,y)
+    assert 'name="gestureLift" value="1"' in prefs(), prefs()
+    tap(580,y-96)
+    assert 'name="gestureLift" value="0"' in prefs(), prefs()
+    wait_bar("shown", height=40)
+    print("TEST height change and reset OK", flush=True)
+    switches = [(yy,x) for yy in range(450,y-170) for x in range(589,642) if mint(pixel(x, yy))]
+    assert switches, "Outline switch not visible"
+    switch_y = max(yy for yy,x in switches)-15
+    tap(610,switch_y)
+    assert 'name="keyOutline" value="false"' in prefs(), prefs()
+    capture("19-outline-off")
+    tap(610,switch_y)
+    assert 'name="keyOutline" value="true"' in prefs()
+    print("TEST outline change and reset OK", flush=True)
+    # Optional: compare the previous, very low position while the handle is hidden.
+    # This operation is restricted to the same disposable AVD as check_handle.
+    tap(160, y)
+    if 'name="gestureLift" value="-34"' in prefs():
+        try:
+            shell("cmd", "statusbar", "send-disable-flag", "home")
+            time.sleep(1)
+            for x, name in ((360, "home"), (positions[0], "recents")):
+                shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
+                time.sleep(1.6)
+                tap(x, 1548)
+                time.sleep(1)
+                capture("20-low-hidden-" + name)
+                print("PROBE low position with hidden handle", name, focused(), flush=True)
+        finally:
+            shell("cmd", "statusbar", "send-disable-flag", "none")
+        launch()
+        shell("input", "swipe", 400, 1350, 400, 245, 480)
+        time.sleep(1)
+    tap(580,y-96)
+    wait_bar("shown", height=40)
+    print("TEST return to safe tap position", flush=True)
 
 
 cold = "--cold-boot" in sys.argv
