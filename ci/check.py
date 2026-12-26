@@ -471,11 +471,17 @@ def test_gestures(positions):
     # This operation is restricted to the same disposable AVD as check_handle.
     tap(160, y)
     if 'name="gestureLift" value="-34"' in prefs():
+        shell("input", "keyevent", "KEYCODE_HOME")
+        wait_focus("launcher")
+        time.sleep(1)
+        capture("20-low-with-handle")
         try:
             shell("cmd", "statusbar", "send-disable-flag", "home")
             time.sleep(1)
+            capture("20-low-without-handle")
             for x, name in ((360, "home"), (positions[0], "recents")):
                 shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
+                wait_focus("com.android.settings")
                 time.sleep(1.6)
                 tap(x, 1548)
                 time.sleep(1)
@@ -483,10 +489,24 @@ def test_gestures(positions):
                 print("PROBE low position with hidden handle", name, focused(), flush=True)
         finally:
             shell("cmd", "statusbar", "send-disable-flag", "none")
+        shell("input", "keyevent", "KEYCODE_HOME")
+        wait_focus("launcher")
+        time.sleep(2)
         launch()
-        shell("input", "swipe", 400, 1350, 400, 245, 480)
+        wait_focus(pkg)
         time.sleep(1)
+        assert 'name="gestureLift" value="-34"' in prefs()
+        # The launcher transition may consume the first swipe. Verify the
+        # lower card is actually visible before tapping the reset button.
+        for _ in range(4):
+            shell("input", "swipe", 400, 1350, 400, 245, 480)
+            time.sleep(1)
+            pixel = display()
+            if all(abs(a-b)<10 for a,b in zip(pixel(300,y),(105,130,148))):
+                break
+        capture("21-before-reset")
     tap(580,y-96)
+    assert 'name="gestureLift" value="0"' in prefs(), prefs()
     wait_bar("shown", height=40)
     print("TEST return to safe tap position", flush=True)
 
