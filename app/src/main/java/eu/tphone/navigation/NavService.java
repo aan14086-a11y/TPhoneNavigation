@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.PixelFormat;
+import android.hardware.display.DisplayManager;
+import android.view.Display;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -38,27 +40,78 @@ public final class NavService extends AccessibilityService {
     private int measuredHeight;
     private long deadline;
     private boolean keep;
+    private DisplayManager displays;
+    private int displayState = Display.STATE_UNKNOWN;
+    private int pendingChecks;
+    private int attachFailures;
+
+    // Screen broadcasts can arrive while the keyguard is still showing or before
+    // SystemUI has recalculated insets. Never treat these transient states as opt-out.
+    private void stateChanged() {
+        if (current != this) return;
+        pendingChecks = 0;
+        attachFailures = 0;
+        scheduleRefresh(0);
+    }
+
+    private void scheduleRefresh(long delay) {
+        ui.removeCallbacks(refresh);
+        if (current == this && (keep || deadline != 0)) ui.postDelayed(refresh, delay);
+    }
+
+    private void retryWhenReady() {
+        removeBar();
+        // These delayed callbacks do not wake the device. Stop once the bar is
+        // attached. Slow down when the user leaves the screen on at the lock screen.
+        scheduleRefresh(Math.min(2000L, 100L << Math.min(5, pendingChecks++)));
+    }
+
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) { onDisplayChanged(id); }
+        @Override public void onDisplayRemoved(int id) {
+            if (id == Display.DEFAULT_DISPLAY) {
+                displayState = Display.STATE_UNKNOWN;
+                removeBar();
+            }
+        }
+        @Override public void onDisplayChanged(int id) {
+            if (current != NavService.this || id != Display.DEFAULT_DISPLAY) return;
+            Display display = displays.getDisplay(id);
+            int next = display == null ? Display.STATE_UNKNOWN : display.getState();
+            if (displayState == next) return;
+            displayState = next;
+            if (next == Display.STATE_ON) stateChanged();
+            else removeBar();
+        }
+    };
 
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) removeBar();
-            else refreshBar();
+            else stateChanged();
         }
     };
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
-        if (current == this) return;
+        if (current == this) {
+            removeBar();
+            stateChanged();
+            return;
+        }
         windows = getSystemService(WindowManager.class);
+        displays = getSystemService(DisplayManager.class);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_USER_PRESENT);
+        filter.addAction(Intent.ACTION_USER_UNLOCKED);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, RECEIVER_NOT_EXPORTED);
         else registerReceiver(screen, filter);
         current = this;
+        displays.registerDisplayListener(displayListener, ui);
         keep = getSharedPreferences("navigation", MODE_PRIVATE).getBoolean(ENABLED, false);
         measuredHeight = getSharedPreferences("navigation", MODE_PRIVATE).getInt("height", 0);
-        refreshBar();
+        stateChanged();
     }
 
     void setHaptics(boolean enabled) {
@@ -80,6 +133,8 @@ public final class NavService extends AccessibilityService {
 
     void tryPanel(int pixels) {
         if (keep || deadline != 0 || !validHeight(pixels)) return;
+        pendingChecks = 0;
+        attachFailures = 0;
         measuredHeight = pixels;
         deadline = SystemClock.elapsedRealtime() + 30000L;
         ui.postDelayed(expire, 30000L);
@@ -118,10 +173,22 @@ public final class NavService extends AccessibilityService {
             expire.run();
             return;
         }
-        if ((!keep && deadline == 0) || !getSystemService(PowerManager.class).isInteractive()
-                || getSystemService(KeyguardManager.class).isKeyguardLocked()
+        if ((!keep && deadline == 0)
                 || getResources().getConfiguration().orientation != Configuration.ORIENTATION_PORTRAIT) {
             removeBar();
+            return;
+        }
+        Display display = displays.getDisplay(Display.DEFAULT_DISPLAY);
+        if (display == null || display.getState() != Display.STATE_ON
+                || !getSystemService(PowerManager.class).isInteractive()) {
+            removeBar();
+            // The display listener or SCREEN_ON will restart checks after sleep.
+            if (pendingChecks++ < 3) scheduleRefresh(200);
+            return;
+        }
+        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+        if (keyguard.isKeyguardLocked() || keyguard.isDeviceLocked()) {
+            retryWhenReady();
             return;
         }
         int height = measuredHeight;
@@ -134,10 +201,12 @@ public final class NavService extends AccessibilityService {
             if (stable > 0) height = insets.getInsets(type).bottom;
         }
         if (!validHeight(height)) {
-            removeBar();
+            if (height == 0) retryWhenReady();
+            else removeBar();
             return;
         }
-        if (bar != null && bar.getLayoutParams().height == height) return;
+        pendingChecks = 0;
+        if (bar != null && bar.isAttachedToWindow() && bar.getLayoutParams().height == height) return;
         removeBar();
         NavRow row = new NavRow(this, false);
         row.setBackgroundColor(0xFF10151A);
@@ -171,25 +240,47 @@ public final class NavService extends AccessibilityService {
         else row.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         row.setOnApplyWindowInsetsListener((v, insets) -> {
-            ui.removeCallbacks(refresh);
-            ui.post(refresh);
+            if (bar == row) scheduleRefresh(0);
             return insets;
         });
         try {
             windows.addView(row, params);
             bar = row;
+            row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) {}
+                @Override public void onViewDetachedFromWindow(View v) {
+                    if (bar != row) return;
+                    bar = null;
+                    retryWindow("Android odpojil navigační lištu.");
+                }
+            });
             row.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> row.post(() -> {
                 if (bar != row || Build.VERSION.SDK_INT < 30 || row.getHeight() == 0) return;
                 int[] pos = new int[2];
                 row.getLocationOnScreen(pos);
                 int bottom = windows.getCurrentWindowMetrics().getBounds().bottom;
                 if (Math.abs(pos[1] + row.getHeight() - bottom) > 2) {
-                    stopPanel("Android posunul lištu mimo spodní okraj. Obnovena původní tlačítka.");
+                    retryWindow("Android posunul lištu mimo spodní okraj.");
+                } else {
+                    attachFailures = 0;
                 }
             }));
         } catch (WindowManager.BadTokenException | WindowManager.InvalidDisplayException
                  | SecurityException ex) {
-            stopPanel("Android nepovolil zobrazení lišty.");
+            retryWindow("Android nepovolil zobrazení lišty.");
+        }
+    }
+
+    private void retryWindow(String message) {
+        removeBar();
+        if (current != this) return;
+        if (!keep) {
+            stopPanel(message);
+        } else if (attachFailures++ < 5) {
+            scheduleRefresh(125L << attachFailures);
+        } else {
+            // Leave the system controls available. Retry on the next unlock.
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -204,24 +295,34 @@ public final class NavService extends AccessibilityService {
         super.onConfigurationChanged(config);
         if (current != this) return;
         removeBar();
-        ui.postDelayed(refresh, 200);
+        pendingChecks = 0;
+        attachFailures = 0;
+        scheduleRefresh(200);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent ignored) {}
     @Override public void onInterrupt() {}
 
+    private void disconnect() {
+        // Unbinding (including shutdown) is not a request to forget a confirmed bar.
+        // Never persist a trial or re-enable a disabled accessibility service.
+        if (current == this) {
+            current = null;
+            displays.unregisterDisplayListener(displayListener);
+            unregisterReceiver(screen);
+        }
+        deadline = 0;
+        ui.removeCallbacksAndMessages(null);
+        removeBar();
+    }
+
     @Override public boolean onUnbind(Intent intent) {
-        stopPanel(null);
+        disconnect();
         return super.onUnbind(intent);
     }
 
     @Override public void onDestroy() {
-        if (current == this) {
-            current = null;
-            unregisterReceiver(screen);
-        }
-        ui.removeCallbacksAndMessages(null);
-        removeBar();
+        disconnect();
         super.onDestroy();
     }
 }

@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
         });
         LinearLayout content = column(18, 18);
         scroll.addView(content, new ScrollView.LayoutParams(-1,-2));
-        text(content,"T PHONE NAVIGATION     /     1.2.1",12,MINT,true,0).setLetterSpacing(.08f);
+        text(content,"T PHONE NAVIGATION     /     1.2.2",12,MINT,true,0).setLetterSpacing(.08f);
         text(content,"Zpět vpravo",32,WHITE,true,8);
         text(content,"Na výšku se prohodí krajní tlačítka. Na šířku zůstane původní ovládání.",15,GREY,false,6);
 
@@ -215,8 +215,8 @@ public final class MainActivity extends Activity {
             primary.setText("Otevřít přístupnost");
         } else if (active) {
             status.setText(s.visible() ? "Lišta je zapnutá" : "Lišta je pozastavená");
-            details.setText(s.visible() ? "Přehled je vlevo, Domů uprostřed a Zpět vpravo."
-                    : "Vrať telefon na výšku a použij systémovou navigaci třemi tlačítky.");
+            details.setText(s.visible() ? "Po odemčení se lišta sama vrátí, i po restartu telefonu."
+                    : "Lišta čeká na odemčení a tři systémová tlačítka na výšku.");
         } else if (!supported) {
             status.setText("Potřebuješ tři tlačítka");
             details.setText("Otoč telefon na výšku a v nastavení Androidu vyber navigaci třemi tlačítky. Potom se sem vrať.");

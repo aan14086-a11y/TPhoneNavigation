@@ -5,6 +5,8 @@ from pathlib import Path
 import struct
 import subprocess
 import time
+import sys
+import json
 
 pkg = "eu.tphone.navigation"
 assert os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("ANDROID_SERIAL") == "emulator-5554"
@@ -123,7 +125,94 @@ def shown():
     return "T Phone Navigation" in shell("dumpsys", "window", "windows")
 
 
+
+def wait_bar(expected, timeout=10):
+    t = time.monotonic()
+    while time.monotonic() - t < timeout:
+        if shown() == expected:
+            return
+        time.sleep(.25)
+    raise AssertionError(("panel visible", shown(), "expected", expected))
+
+
+def wake(expected, delay):
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    time.sleep(delay)
+    # This AVD has the default swipe screen with no device credential.
+    if "isStatusBarKeyguard=true" in shell("dumpsys", "window", "policy"):
+        assert not shown(), "Panel over lock screen"
+        print("TEST hidden while locked", flush=True)
+    shell("wm", "dismiss-keyguard")
+    wait_bar(expected, 25)
+    time.sleep(1.3)
+    assert shown() == expected
+
+
+def sleep_cycle(expected, delay):
+    shell("input", "keyevent", "KEYCODE_SLEEP")
+    wait_bar(False)
+    time.sleep(1.3)
+    assert not shown()
+    wake(expected, delay)
+    print("TEST wake restored" if expected else "TEST wake stayed off", delay, flush=True)
+
+
+def prefs():
+    return shell("run-as", pkg, "cat", "shared_prefs/navigation.xml")
+
+
+def prepare_restart():
+    # Use non-default spacing to distinguish our overlay from SystemUI.
+    click_primary()
+    click_primary()
+    wait_bar(True)
+    pixel = display()
+    thumb = max(groups(y for y in range(495, 880) if mint(pixel(360,y))), key=len)
+    tap(230, (thumb[0] + thumb[-1]) // 2)
+    positions = centers("custom before sleep")
+    assert positions[0] > 200
+    assert 'name="confirmed" value="true"' in prefs()
+    assert 'name="keyHaptics" value="true"' in prefs()
+    shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
+    time.sleep(1.2)
+    for i, delay in enumerate((.5, 3.5), 1):
+        sleep_cycle(True, delay)
+        assert "com.android.settings" in focused()
+        assert centers("wake " + str(i)) == positions
+        capture("10-wake-" + str(i))
+    tap(positions[1], 1552)
+    assert "launcher" in focused().lower()
+    Path("evidence/expected.json").write_text(json.dumps(positions))
+    print("TEST ready for cold boot", flush=True)
+
+
+def check_restart():
+    positions = json.loads(Path("evidence/expected.json").read_text())
+    wake(True, 1)
+    assert pkg in shell("settings", "get", "secure", "enabled_accessibility_services")
+    assert pkg not in focused()
+    assert centers("restored after cold boot") == positions
+    assert 'name="confirmed" value="true"' in prefs()
+    assert 'name="keyHaptics" value="true"' in prefs()
+    capture("11-cold-boot")
+    # Open only the Android settings app and use the restored right key.
+    shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
+    time.sleep(1.5)
+    assert "com.android.settings" in focused()
+    tap(positions[2], 1552)
+    time.sleep(1)
+    assert "launcher" in focused().lower()
+    vibrations = shell("dumpsys", "vibrator_manager")
+    Path("evidence/boot-haptics.txt").write_text(vibrations)
+    assert any(pkg in line and "performHapticFeedback" in line for line in vibrations.splitlines())
+    print("TEST cold boot OK: automatic restore, saved spacing, Back and haptics", flush=True)
+
+
+cold = "--cold-boot" in sys.argv
 try:
+    if cold:
+        check_restart()
+        sys.exit(0)
     launch()
     capture("01-setup")
     # Simulate the user's opt-in on this fresh, ephemeral emulator only.
@@ -170,17 +259,19 @@ try:
     capture("08-restored")
     assert not shown(), "Long press failed to restore original bar"
     print("TEST long press = restore", flush=True)
+    sleep_cycle(False, 1)
     click_primary()
     assert shown()
     time.sleep(31)
     assert not shown(), "Preview did not expire"
     print("TEST trial expires", flush=True)
     capture("09-expired")
+    prepare_restart()
 finally:
-    capture("last")
-    Path("evidence/windows.txt").write_text(shell("dumpsys", "window", "windows"))
+    capture("last-boot" if cold else "last")
+    Path("evidence/boot-windows.txt" if cold else "evidence/windows.txt").write_text(shell("dumpsys", "window", "windows"))
     debug = shell("logcat", "-d", "-t", "1500")
-    Path("evidence/app-log.txt").write_text("\n".join(line for line in debug.splitlines()
+    Path("evidence/boot-app-log.txt" if cold else "evidence/app-log.txt").write_text("\n".join(line for line in debug.splitlines()
          if pkg in line or "Accessibility" in line or "NavService" in line))
     crashes = shell("logcat", "-b", "crash", "-d")
     print(crashes[-1600:])
