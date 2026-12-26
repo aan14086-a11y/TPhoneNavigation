@@ -16,12 +16,23 @@ final class NavKey extends View {
     static final String HAPTICS = "keyHaptics";
     private static final String[] LABELS = {"Přehled aplikací", "Domů", "Zpět"};
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path arrow = new Path();
     private final int index;
+    private final boolean gesture;
 
     NavKey(Context context, int index, boolean preview) {
+        this(context, index, preview, false);
+    }
+
+    NavKey(Context context, int index, boolean preview, boolean gesture) {
         super(context);
         this.index = index;
+        this.gesture = gesture;
+        outline.setColor(0xE6263039);
+        outline.setStyle(Paint.Style.STROKE);
+        outline.setStrokeJoin(Paint.Join.ROUND);
+        outline.setStrokeWidth(2.4f * getResources().getDisplayMetrics().density);
         ink.setColor(preview && index == 2 ? 0xFF66E3CD : 0xFFF7FAFC);
         if (preview) {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -49,8 +60,19 @@ final class NavKey extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        float density = getResources().getDisplayMetrics().density;
         float x = getWidth() / 2f, y = getHeight() / 2f;
-        float r = Math.min(7.5f * getResources().getDisplayMetrics().density, Math.min(x,y) * .55f);
+        float r = Math.min(7.5f * density, Math.min(x,y) * .55f);
+        if (gesture) {
+            // Leave a gap below the icons for Android's own gesture handle.
+            y = getHeight() * .39f;
+            r = Math.min(6.6f * density, y * .69f);
+            symbol(canvas, x, y, r, outline);
+        }
+        symbol(canvas, x, y, r, ink);
+    }
+
+    private void symbol(Canvas canvas, float x, float y, float r, Paint ink) {
         if (index == 0) {
             canvas.drawRoundRect(x-r, y-r, x+r, y+r, r*.24f, r*.24f, ink);
         } else if (index == 1) {

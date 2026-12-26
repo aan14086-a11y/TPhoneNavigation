@@ -1,6 +1,7 @@
 package eu.tphone.navigation;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
@@ -24,8 +25,8 @@ import android.widget.TextView;
 public final class MainActivity extends Activity {
     private static final int PAPER = 0xFF10181F, CARD = 0xFF1E2A34, WHITE = 0xFFF2F7FC;
     private static final int GREY = 0xFFB7C7D3, MINT = 0xFF66E3CD;
-    private TextView status, details;
-    private Button primary, restore, settings;
+    private TextView status, details, mode;
+    private Button primary, restore, settings, navigation;
     private int bottom;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -40,7 +41,8 @@ public final class MainActivity extends Activity {
         else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         getWindow().setStatusBarColor(PAPER);
-        getWindow().setNavigationBarColor(PAPER);
+        getWindow().setNavigationBarColor(0x00000000);
+        getWindow().setNavigationBarContrastEnforced(false);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(PAPER);
         scroll.setFillViewport(true);
@@ -60,9 +62,9 @@ public final class MainActivity extends Activity {
         });
         LinearLayout content = column(18, 18);
         scroll.addView(content, new ScrollView.LayoutParams(-1,-2));
-        text(content,"T PHONE NAVIGATION     /     1.2.3",12,MINT,true,0).setLetterSpacing(.08f);
+        text(content,"T PHONE NAVIGATION     /     1.3.0",12,MINT,true,0).setLetterSpacing(.08f);
         text(content,"Zpět vpravo",32,WHITE,true,8);
-        text(content,"Na výšku se prohodí krajní tlačítka. Na šířku zůstane původní ovládání.",15,GREY,false,6);
+        mode = text(content,"",15,GREY,false,6);
 
         LinearLayout card = column(10,10);
         card.setBackground(round(CARD,20));
@@ -86,11 +88,13 @@ public final class MainActivity extends Activity {
         details = text(content,"",15,GREY,false,6);
         primary = button(content,true,16);
         restore = button(content,false,10);
-        restore.setText("Vrátit původní tlačítka");
+        restore.setText("Vypnout lištu");
+        navigation = button(content,false,10);
+        navigation.setText("Navigace systému");
         settings = button(content,false,10);
         settings.setText("Nastavení přístupnosti");
         text(content,"Rychlé vypnutí",16,WHITE,true,22);
-        text(content,"Podrž prostřední tlačítko Domů na nové liště. Službu můžeš kdykoliv vypnout v Přístupnosti.",14,GREY,false,4);
+        text(content,"Podrž Domů. Zůstane ovládání zvolené v Androidu. Na šířku a při zamčení se tlačítka aplikace skryjí.",14,GREY,false,4);
         primary.setOnClickListener(v -> {
             NavService service = NavService.current();
             if (service == null) openSettings();
@@ -104,6 +108,7 @@ public final class MainActivity extends Activity {
             render();
         });
         settings.setOnClickListener(v -> openSettings());
+        navigation.setOnClickListener(v -> openNavigation());
         setContentView(scroll);
     }
 
@@ -201,11 +206,28 @@ public final class MainActivity extends Activity {
         startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
     }
 
+    private void openNavigation() {
+        try {
+            startActivity(new Intent("com.android.settings.NAVIGATION_MODE_SETTINGS")
+                    .setPackage("com.android.settings"));
+        } catch (ActivityNotFoundException | SecurityException unsupported) {
+            android.widget.Toast.makeText(this, "V nastavení vyhledej Navigace systému.",
+                    android.widget.Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
+    }
+
     private void render() {
         NavService s = NavService.current();
         boolean trial = s != null && s.secondsLeft() > 0;
         boolean active = s != null && s.confirmed();
         boolean supported = s != null && suitable(s);
+        boolean gesture = bottom >= dp(18) && bottom < dp(32);
+        if (active && supported) s.rememberInset(bottom);
+        mode.setText(gesture
+                ? "Gesta jsou zapnutá. Tři tlačítka se zobrazí přímo nad tapetou."
+                : "Pro průhlednou lištu zvol v Navigaci systému gesta. Tlačítka zůstanou v aplikaci.");
+        navigation.setVisibility(trial ? View.GONE : View.VISIBLE);
         primary.setVisibility(s == null || (!active && supported) ? View.VISIBLE : View.GONE);
         restore.setVisibility(active || trial ? View.VISIBLE : View.GONE);
         settings.setVisibility(s != null ? View.VISIBLE : View.GONE);
@@ -215,18 +237,19 @@ public final class MainActivity extends Activity {
             primary.setText("Otevřít přístupnost");
         } else if (active) {
             status.setText(s.visible() ? "Lišta je zapnutá" : "Lišta je pozastavená");
-            details.setText(s.visible() ? "Po odemčení se lišta sama vrátí, i po restartu telefonu."
-                    : "Lišta čeká na odemčení a tři systémová tlačítka na výšku.");
+            details.setText(!s.visible() ? "Lišta čeká na odemčení a spodní navigační oblast na výšku."
+                    : gesture ? "Klepni na ikonu jako dřív. Pod tlačítky může zůstat tenká čárka Androidu."
+                    : "Malé podklady zakrývají původní tlačítka. Při odemčení je můžeš na okamžik zahlédnout.");
         } else if (!supported) {
-            status.setText("Potřebuješ tři tlačítka");
-            details.setText("Otoč telefon na výšku a v nastavení Androidu vyber navigaci třemi tlačítky. Potom se sem vrať.");
+            status.setText("Chybí prostor pro lištu");
+            details.setText("Otoč telefon na výšku. Pokud máš skrytou čárku gest, zapni ji nebo zvol v Androidu tři tlačítka.");
         } else if (trial) {
             status.setText("Zkouška končí za " + s.secondsLeft() + " s");
             details.setText("Vidíš dole jedinou lištu se Zpět vpravo? Vyzkoušej ji. Bez potvrzení se původní tlačítka vrátí sama.");
             primary.setText("Ponechat lištu");
         } else {
             status.setText("Služba je připravená");
-            details.setText("Spusť zkoušku a zkontroluj tlačítka dole na displeji. Pokud změnu nepotvrdíš, sama se zruší.");
+            details.setText("Vyzkoušej tři tlačítka dole na displeji. Pokud změnu nepotvrdíš, sama se zruší.");
             primary.setText("Vyzkoušet na 30 s");
         }
     }

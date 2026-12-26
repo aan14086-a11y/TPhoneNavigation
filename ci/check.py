@@ -72,8 +72,15 @@ def click_primary():
 
 def centers(stage):
     pixel = display()
-    spans = groups(x for x in range(720)
-                   if any(pixel(x,y)[0] > 44 for y in range(1528,1576)))
+    if stage == "system":
+        spans = groups(x for x in range(720)
+                       if any(pixel(x,y)[0] > 44 for y in range(1528,1576)))
+    else:
+        # A light app or wallpaper shows through the gaps between the keys.
+        # Identify solid glyph interiors with dark backing on both sides.
+        spans = groups(x for x in range(720) if pixel(x,1552) == bytes((247,250,252)))
+        spans = [g for g in spans if 10 <= len(g) <= 40 and 5 <= g[0] and g[-1] < 715
+                 and all(max(pixel(x,1552)) < 90 for x in (g[0]-5, g[-1]+5))]
     positions = [round((g[0]+g[-1]+1)/2) for g in spans if len(g) >= 10]
     print("TEST", stage, positions, flush=True)
     assert len(positions) == 3, positions
@@ -122,7 +129,7 @@ def focused():
     return value
 
 
-def panel():
+def panel(height=None):
     dump = shell("dumpsys", "window", "windows")
     rows = [r for r in re.split(r"(?m)^ *Window #\d+ ", dump)
             if re.match(r"Window\{\w+ u0 T Phone Navigation\}:", r)]
@@ -134,6 +141,8 @@ def panel():
     # Check the window itself too. A newly added window can reuse its service token.
     identity = (re.match(r"Window\{(\w+)", row)[1],
                 re.search(r"mToken=WindowToken\{(\w+)", row)[1])
+    if height is not None and not re.search(rf"frame=\[\d+,{1600-height}\]\[\d+,1600\]", row):
+        return "transition", identity
     alpha = re.search(r"\b(?:alpha|mAlpha)=([\d.]+)", row)
     opacity = float(alpha[1]) if alpha else 1.0  # default omitted in dumpsys
     touchable = "NOT_TOUCHABLE" not in row
@@ -144,10 +153,10 @@ def panel():
     return "transition", identity
 
 
-def wait_bar(expected, timeout=10):
+def wait_bar(expected, timeout=10, height=None):
     deadline = time.monotonic() + timeout
     while True:
-        state, identity = panel()
+        state, identity = panel(height)
         if state == expected:
             return identity
         if time.monotonic() >= deadline:
@@ -208,7 +217,8 @@ def wake(expected, delay, identity=None, name=None):
         Path(f"evidence/{name}-policy.txt").write_text(policy)
         Path(f"evidence/{name}-awake.png").write_bytes(adb("exec-out", "screencap", "-p"))
         print("TEST before dismiss", name, state, flush=True)
-    if name == "swipe":
+    swipe = name in ("swipe", "gestures")
+    if swipe:
         assert locked(policy), "Swipe keyguard not shown"
     if locked(policy):
         if identity:
@@ -216,7 +226,7 @@ def wake(expected, delay, identity=None, name=None):
         else:
             assert state[0] == "absent" or (expected and state[0] == "parked"), state
         print("TEST hidden while locked", state, flush=True)
-    recorder = record_cycle() if name == "swipe" else None
+    recorder = record_cycle() if swipe else None
     try:
         unlock_avd(policy)
     finally:
@@ -234,7 +244,8 @@ def sleep_cycle(expected, delay, name=None):
     identity = wait_bar("shown" if expected else "absent")
     recorder = record_cycle() if name == "default" else None
     try:
-        shell("input", "keyevent", "KEYCODE_POWER" if name == "swipe" else "KEYCODE_SLEEP")
+        power_key = name in ("swipe", "gestures")
+        shell("input", "keyevent", "KEYCODE_POWER" if power_key else "KEYCODE_SLEEP")
         target = "parked" if expected else "absent"
         assert wait_bar(target) == identity
         time.sleep(1.3)
@@ -315,6 +326,74 @@ def check_restart():
     Path("evidence/boot-haptics.txt").write_text(vibrations)
     assert any(pkg in line and "performHapticFeedback" in line for line in vibrations.splitlines())
     print("TEST cold boot OK: automatic restore, saved spacing, Back and haptics", flush=True)
+    test_gestures(positions)
+
+
+def wait_focus(*names):
+    for _ in range(12):
+        time.sleep(.5)
+        focus = focused().lower()
+        if any(name in focus for name in names):
+            return
+    raise AssertionError(("Expected focus", names, focus))
+
+
+def check_gesture_home(positions, stage):
+    wait_focus("launcher")
+    wait_bar("shown", height=48)
+    capture(stage)
+    pixel = display()
+    # On this 320 dpi guest the navigation inset is 24 dp. The touch targets
+    # and glyphs are above the native handle. The launcher shows through.
+    for x in positions:
+        assert min(pixel(x,1571)) > 224, (stage, x, pixel(x,1571))
+    background = {x: pixel(x,1571) for x in (185, 204, 266, 294, 426, 454, 516, 534)}
+    assert len(set(background.values())) >= 3, ("Solid background", stage, background)
+    # The old outer glyphs were centered at x=185 and 534. Detect a stock
+    # icon by contrast against wallpaper samples immediately to either side.
+    for x in (185, 534):
+        strip = [sum(pixel(xx,1552)) / 3 for xx in (x-23,x,x+23)]
+        assert abs(strip[1] - (strip[0]+strip[2])/2) < 70, ("Stock icon", x, strip)
+    print("TEST", stage, "gesture keys and wallpaper", positions, flush=True)
+    return background
+
+
+def test_gestures(positions):
+    # Change only the test guest's navigation mode. No app relaunch or grant.
+    shell("cmd", "overlay", "enable-exclusive", "--user", 0, "--category",
+          "com.android.internal.systemui.navbar.gestural")
+    time.sleep(4)
+    Path("evidence/gesture-windows.txt").write_text(shell("dumpsys", "window", "windows"))
+    wait_bar("shown", timeout=20, height=48)
+    assert shell("settings", "get", "secure", "navigation_mode") == "2"
+    check_gesture_home(positions, "12-gesture-home")
+    sleep_cycle(True, 3.5, "gestures")
+    check_gesture_home(positions, "13-gesture-unlocked")
+    for x, name, targets in zip(positions[::-1], ("back", "home", "recents"),
+                                (("launcher",), ("launcher",), ("launcher","recents"))):
+        shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
+        wait_focus("com.android.settings")
+        wait_bar("shown", height=48)
+        time.sleep(.8)
+        tap(x, 1571)
+        wait_focus(*targets)
+        capture("14-gesture-" + name)
+        print("TEST gesture tap", name, flush=True)
+    shell("input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
+    behind = check_gesture_home(positions, "15-gesture-before-stop")
+    shell("input", "swipe", 360, 1571, 360, 1571, 1400)
+    wait_bar("absent")
+    wait_focus("launcher")
+    time.sleep(2)
+    capture("16-gesture-stopped")
+    pixel = display()
+    # Allow for wallpaper panning and the native handle's appearance animation.
+    deltas = [max(abs(a-b) for a,b in zip(rgb, pixel(x,1571))) for x,rgb in behind.items()]
+    print("TEST gesture wallpaper differences", deltas, flush=True)
+    assert sorted(deltas)[3] < 40, deltas
+    assert 'name="confirmed" value="true"' not in prefs()
+    print("TEST gestures OK: transparent strip, swipe unlock, three keys, manual stop", flush=True)
 
 
 cold = "--cold-boot" in sys.argv

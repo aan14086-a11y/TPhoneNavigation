@@ -1,14 +1,20 @@
-# T Phone Navigation 1.2.3
+# T Phone Navigation 1.3.0
 
-Zpět vpravo, Domů uprostřed, Přehled aplikací vlevo. Testovací Android aplikace pro třítlačítkovou navigaci na výšku. Vytváří vlastní panel v místě systémové lišty přes službu přístupnosti. Systémové nastavení nemění a nepotřebuje root.
+Přehled aplikací vlevo, Domů uprostřed, Zpět vpravo. Klepací tlačítka se zobrazují na výšku přes službu přístupnosti. Aplikace sama nemění navigaci Androidu. Root není potřeba.
+
+## Průhledné pozadí a odemykání
+
+Pro zobrazení tapety pod tlačítky otevři v aplikaci **Navigace systému** a vyber **Navigace gesty**. Pokud se otevře hlavní nastavení, vyhledej v něm „Navigace systému“. Přepni se zpět do aplikace a zapni lištu. Tlačítka ovládáš klepnutím jako dřív. Android už při odemčení nevykresluje trojici v opačném pořadí. Vlastní tlačítka se objeví po odemčení, krátce tedy může být vidět jen tenká systémová čárka. Na ploše je pod ikonami přímo tapeta, v aplikacích jejich vlastní pozadí.
+
+V režimu gest je místo pro dotyk nižší, na běžném telefonu má výšku 24 dp. Systémová gesta zůstávají dostupná. Pokud tlačítka na tvém telefonu nefungují spolehlivě, zvol v Navigaci systému znovu tři tlačítka. Tehdy malá tmavá pole překryjí původní ikony, okolí zůstane průhledné. Při odemčení můžeš v tomto režimu krátce zahlédnout původní pořadí.
 
 ## Probuzení a restart
 
-Po volbě **Ponechat lištu** si aplikace zapamatuje zapnutí, rozestup i vibrace. Při zhasnutí displeje nechá okno připravené. Dokud je telefon zamčený, lišta je průhledná a nepřijímá dotyky. Jakmile Android po odemčení na výšku zpřístupní tři systémová tlačítka, aplikace může znovu zobrazit stejné okno. Tím se zkrátí přepnutí mezi lištami. Během odemykání může být na některých telefonech krátce vidět systémová lišta.
+Po volbě **Ponechat lištu** si aplikace zapamatuje zapnutí, rozestup i vibrace. Při zhasnutí displeje nechá okno připravené. Dokud je telefon zamčený, lišta je průhledná a nepřijímá dotyky. Po odemčení aplikace znovu použije stejné okno, pokud se nezměnily rozměry lišty.
 
 Po vypnutí a zapnutí telefonu se lišta obnoví při prvním odemčení, jakmile Android znovu připojí povolenou službu přístupnosti. Aplikaci nemusíš otevírat.
 
-Po podržení Domů nebo volbě **Vrátit původní tlačítka** zůstane panel vypnutý. Nepotvrzená zkouška se po restartu neobnovuje. Aplikace sama nezapíná oprávnění přístupnosti. Pokud je telefon odebere, je nutné službu povolit v nastavení Androidu.
+Po podržení Domů nebo volbě **Vypnout lištu** zůstane panel vypnutý. Nepotvrzená zkouška se po restartu neobnovuje. Aplikace sama nezapíná oprávnění přístupnosti. Pokud je telefon odebere, je nutné službu povolit v nastavení Androidu.
 
 ## Rozestup tlačítek
 
@@ -21,11 +27,11 @@ Při dotyku kteréhokoli ze tří tlačítek aplikace požádá Android o běžn
 ## Použití
 
 1. V části Actions vyber úspěšný běh a stáhni artefakt TPhoneNavigation. Rozbal ZIP a nainstaluj APK.
-2. V telefonu ponech navigaci třemi tlačítky. Spusť T Phone Navigation, otevři Přístupnost a povol službu T Phone Navigation.
-3. Vrať se do aplikace a klepni na **Vyzkoušet na 30 s**. Zkontroluj, že dole vidíš jednu řadu tlačítek a že fungují. V aplikaci zvol **Ponechat lištu**, jinak se po 30 sekundách vrátí původní tlačítka.
-4. Podržením prostředního tlačítka na nové liště ji vypneš. Můžeš také použít **Vrátit původní tlačítka** nebo vypnout službu v Přístupnosti.
+2. Spusť T Phone Navigation, vyber režim navigace, otevři Přístupnost a povol službu T Phone Navigation.
+3. Vrať se do aplikace a klepni na **Vyzkoušet na 30 s**. Zkontroluj, že dole vidíš jednu řadu tlačítek a že fungují. V aplikaci zvol **Ponechat lištu**, jinak se zkouška po 30 sekundách ukončí.
+4. Podržením prostředního tlačítka na nové liště ji vypneš. Pak telefon ovládáš tak, jak sis nastavil v Androidu. Můžeš také použít **Vypnout lištu** nebo vypnout službu v Přístupnosti.
 
-Služba nevyžaduje čtení obsahu oken, snímky obrazovky, odběr událostí přístupnosti ani přístup k síti. Používá tři globální navigační akce po klepnutí. Na šířku a při uzamčení se panel skryje. Překrytí může záviset na výrobci a verzi systému. Může překrýt další tlačítka Androidu včetně přepínače klávesnic. Při problémech podrž Domů a vrať se k původním tlačítkům.
+Služba nevyžaduje čtení obsahu oken, snímky obrazovky, odběr událostí přístupnosti ani přístup k síti. Používá tři globální navigační akce po klepnutí. Na šířku a při uzamčení se panel skryje. Překrytí může záviset na výrobci a verzi systému. Může překrýt další tlačítka Androidu včetně přepínače klávesnic. Při problémech podrž Domů a v Navigaci systému případně znovu zvol tři tlačítka.
 
 ## Sestavení a kontrola
 

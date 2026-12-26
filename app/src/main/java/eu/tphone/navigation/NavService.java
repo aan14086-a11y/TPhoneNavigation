@@ -32,7 +32,7 @@ public final class NavService extends AccessibilityService {
 
     private final Handler ui = Handler.createAsync(Looper.getMainLooper());
     private final Runnable expire = () -> {
-        if (this.deadline != 0) stopPanel("Zkouška skončila. Původní tlačítka jsou zpět.");
+        if (this.deadline != 0) stopPanel("Zkouška skončila. Lišta je vypnutá.");
     };
     private final Runnable refresh = this::refreshBar;
     private WindowManager windows;
@@ -138,7 +138,28 @@ public final class NavService extends AccessibilityService {
     }
 
     void setSpacing(int deltaDp) {
-        if (bar != null) bar.setDelta(deltaDp);
+        if (bar != null) {
+            bar.setDelta(deltaDp);
+            if (bar.gestures()) resizeGestureRow();
+        }
+    }
+
+    private int screenWidth() {
+        return Build.VERSION.SDK_INT >= 30 ? windows.getCurrentWindowMetrics().getBounds().width()
+                : getResources().getDisplayMetrics().widthPixels;
+    }
+
+    private void resizeGestureRow() {
+        WindowManager.LayoutParams params = (WindowManager.LayoutParams) bar.getLayoutParams();
+        int width = bar.windowWidth(screenWidth());
+        if (params.width == width) return;
+        params.width = width;
+        try {
+            windows.updateViewLayout(bar, params);
+        } catch (IllegalArgumentException | WindowManager.BadTokenException
+                 | WindowManager.InvalidDisplayException | SecurityException ex) {
+            retryWindow("Android odpojil navigační lištu.");
+        }
     }
 
     boolean confirmed() { return keep; }
@@ -180,7 +201,14 @@ public final class NavService extends AccessibilityService {
 
     boolean validHeight(int px) {
         float dp = px / getResources().getDisplayMetrics().density;
-        return dp >= 32 && dp <= 72;
+        return dp >= 18 && dp <= 72;
+    }
+
+    void rememberInset(int pixels) {
+        if (!keep || !validHeight(pixels) || measuredHeight == pixels) return;
+        measuredHeight = pixels;
+        getSharedPreferences("navigation", MODE_PRIVATE).edit().putInt("height", pixels).apply();
+        scheduleRefresh(0);
     }
 
     private boolean interactive() {
@@ -273,25 +301,28 @@ public final class NavService extends AccessibilityService {
         }
         pendingChecks = 0;
         int density = getResources().getDisplayMetrics().densityDpi;
+        // Android's standard gesture strip is 24 dp vs 48 dp for buttons.
+        // Never extend a touch target above the actual navigation inset.
+        boolean gesture = height < 32 * getResources().getDisplayMetrics().density;
         if (bar != null && bar.isAttachedToWindow() && bar.getLayoutParams().height == height
                 && barDensity == density) {
             setParked(false);
+            if (bar != null && gesture) resizeGestureRow();
             return;
         }
         removeBar();
-        NavRow row = new NavRow(this, false);
-        row.setBackgroundColor(0xFF10151A);
+        NavRow row = new NavRow(this, false, gesture);
         for (int i = 0; i < ACTIONS.length; i++) {
-            NavKey key = new NavKey(this, i, false);
+            NavKey key = new NavKey(this, i, false, gesture);
             final int action = ACTIONS[i];
             key.setOnClickListener(v -> {
                 if (canUse(row) && !performGlobalAction(action)) {
-                    stopPanel("Android akci odmítl. Obnovena původní tlačítka.");
+                    stopPanel("Android akci odmítl. Lišta je vypnutá.");
                 }
             });
             if (action == GLOBAL_ACTION_HOME) {
                 key.setOnLongClickListener(v -> {
-                    if (canUse(row)) stopPanel("Obnovena původní tlačítka.");
+                    if (canUse(row)) stopPanel("Lišta je vypnutá.");
                     return true;
                 });
             }
@@ -299,12 +330,12 @@ public final class NavService extends AccessibilityService {
         }
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, height,
+                row.windowWidth(screenWidth()), height,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.OPAQUE);
+                PixelFormat.TRANSLUCENT);
         params.setTitle("T Phone Navigation");
         params.windowAnimations = 0;
         params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;

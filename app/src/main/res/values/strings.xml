@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">T Phone Navigation</string>
-    <string name="service_description">Po zapnutí v aplikaci zobrazí lištu přes původní tlačítka. Klepnutím vyvoláš Přehled, Domů nebo Zpět. Podržením Domů vrátíš původní lištu. Služba nečte obsah obrazovky.</string>
+    <string name="service_description">Po zapnutí v aplikaci zobrazí tři tlačítka ve spodním okraji obrazovky. Klepnutím vyvoláš Přehled, Domů nebo Zpět. Podržením Domů vypneš lištu aplikace. Služba nečte obsah obrazovky.</string>
 </resources>
