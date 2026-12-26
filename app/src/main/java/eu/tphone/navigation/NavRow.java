@@ -19,8 +19,24 @@ final class NavRow extends LinearLayout {
     private final int gapFromBottom;
     private final float density;
     private final Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
-    // Measured system icon centers at 185 / 359 / 534 on a 720 px Android 15 display.
-    private static final float DEFAULT_STEP = (534f - 185f) / (2 * 720f);
+    // Both T Phone launcher states use 1/4, 1/2, 3/4 of the display width.
+    private static final float DEFAULT_STEP = .25f;
+    private Skin skin;
+    enum Skin {
+        SETUP(0xFF10181F, 0xFFF7FAFC, false),
+        LIGHT(0xFFF1E6E5, 0xFF656163, false),
+        DARK(0xFF202A34, 0xFFF7FAFC, false),
+        HOME(0xFFF05123, 0xFFF7FAFC, true),
+        DRAWER(0xFFF1E6E5, 0xFF656163, true);
+
+        final int bg, fg;
+        final boolean nativeCenter;
+        Skin(int bg, int fg, boolean nativeCenter) {
+            this.bg = bg;
+            this.fg = fg;
+            this.nativeCenter = nativeCenter;
+        }
+    }
     private int deltaDp;
 
     NavRow(Context context, boolean preview) {
@@ -32,13 +48,22 @@ final class NavRow extends LinearLayout {
         this.preview = preview;
         this.gesture = gesture;
         this.gapFromBottom = offset;
-        mask.setColor(0xFF202A34);
         setWillNotDraw(preview || gesture);
         density = context.getResources().getDisplayMetrics().density;
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         setOrientation(HORIZONTAL);
         deltaDp = context.getSharedPreferences("navigation", Context.MODE_PRIVATE)
                 .getInt(SETTING, 0);
+    }
+
+    void setSkin(Skin next) {
+        if (preview || gesture || skin == next) return;
+        skin = next;
+        mask.setColor(next.bg);
+        for (int i = 0; i < getChildCount(); ++i) {
+            ((NavKey) getChildAt(i)).setAppearance(next.fg, next.nativeCenter);
+        }
+        invalidate();
     }
 
     void setDelta(int value) {
@@ -80,17 +105,19 @@ final class NavRow extends LinearLayout {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (preview || gesture) return;
-        // In three-button mode SystemUI still draws its own symbols underneath.
-        // Hide each one locally, keeping the wallpaper between the keys visible.
-        float mid = getWidth() / 2f, y = getHeight() / 2f;
-        float radius = Math.min(16 * density, y);
-        for (int i = 0; i < getChildCount(); ++i) {
-            View child = getChildAt(i);
-            float old = mid + (i - 1) * getWidth() * DEFAULT_STEP;
-            float now = (child.getLeft() + child.getRight()) / 2f;
-            canvas.drawRoundRect(Math.min(old, now) - radius, y - radius,
-                    Math.max(old, now) + radius, y + radius, radius, radius, mask);
+        if (skin == null) return;
+        if (!skin.nativeCenter) {
+            canvas.drawColor(skin.bg);
+            return;
+        }
+        // Keep Quickstep's actual background, scrim and center icon. Only the
+        // stock Back and Recents shapes need covering, even with custom spacing.
+        float y = getHeight() / 2f;
+        float radius = Math.min(12f * density, y * .50f);
+        for (int i = 1; i <= 3; i += 2) {
+            float x = i * getWidth() * DEFAULT_STEP;
+            canvas.drawRoundRect(x - radius, y - radius, x + radius, y + radius,
+                    radius * .3f, radius * .3f, mask);
         }
     }
 

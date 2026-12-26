@@ -22,6 +22,7 @@ final class NavKey extends View {
     static final String OUTLINE = "keyOutline";
     private final boolean gesture;
     private boolean hasOutline;
+    private boolean nativeHome;
 
     NavKey(Context context, int index, boolean preview) {
         this(context, index, preview, false);
@@ -50,7 +51,13 @@ final class NavKey extends View {
     }
 
     void setOutline(boolean enabled) {
-        hasOutline = enabled;
+        hasOutline = gesture && enabled;
+        invalidate();
+    }
+
+    void setAppearance(int tint, boolean keepMiddle) {
+        nativeHome = keepMiddle && index == 1;
+        ink.setColor(tint);
         invalidate();
     }
 
@@ -69,9 +76,10 @@ final class NavKey extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if (nativeHome) return;
         float density = getResources().getDisplayMetrics().density;
         float x = getWidth() / 2f, y = getHeight() / 2f;
-        float r = Math.min(7.5f * density, Math.min(x,y) * .55f);
+        float r = Math.min(8.5f * density, Math.min(x,y) * .31f);
         if (gesture) {
             r = Math.min(7f * density, y * .69f);
             if (hasOutline) symbol(canvas, x, y, r, outline);
@@ -86,9 +94,13 @@ final class NavKey extends View {
             canvas.drawCircle(x,y,r*1.12f,ink);
         } else {
             arrow.rewind();
-            arrow.moveTo(x-r, y);
-            arrow.lineTo(x+r, y-r*1.12f);
-            arrow.lineTo(x+r, y+r*1.12f);
+            arrow.moveTo(x-.91f*r, y-.18f*r);
+            arrow.lineTo(x+.68f*r, y-1.08f*r);
+            arrow.quadTo(x+r, y-1.25f*r, x+r, y-.9f*r);
+            arrow.lineTo(x+r, y+.9f*r);
+            arrow.quadTo(x+r, y+1.25f*r, x+.68f*r, y+1.08f*r);
+            arrow.lineTo(x-.91f*r, y+.18f*r);
+            arrow.quadTo(x-1.2f*r, y, x-.91f*r, y-.18f*r);
             arrow.close();
             canvas.drawPath(arrow,ink);
         }

@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private TextView status, details, mode;
     private Button primary, restore, settings, navigation;
     private int bottom;
-    private LinearLayout gestureOptions;
+    private LinearLayout gestureOptions, colorOptions;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             render();
@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
         });
         LinearLayout content = column(18, 18);
         scroll.addView(content, new ScrollView.LayoutParams(-1,-2));
-        text(content,"T PHONE NAVIGATION     /     1.3.1",12,MINT,true,0).setLetterSpacing(.08f);
+        text(content,"T PHONE NAVIGATION     /     1.3.2",12,MINT,true,0).setLetterSpacing(.08f);
         text(content,"Zpět vpravo",32,WHITE,true,8);
         mode = text(content,"",15,GREY,false,6);
 
@@ -98,6 +98,17 @@ public final class MainActivity extends Activity {
         gestureOptions.setBackground(round(CARD,20));
         put(content,gestureOptions,14,-2);
         gestureControls(gestureOptions);
+        colorOptions = column(10,10);
+        colorOptions.setBackground(round(CARD,20));
+        put(content,colorOptions,14,-2);
+        SharedPreferences prefs = getSharedPreferences("navigation", MODE_PRIVATE);
+        Switch colors = toggle(colorOptions, "Barvy T Phone", prefs.getBoolean(NavService.COLORS,true));
+        colors.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean(NavService.COLORS,checked).apply();
+            NavService service = NavService.current();
+            if (service != null) service.useColors(checked);
+        });
+        text(colorOptions,"Pro oranžovou tapetu a světlou nabídku aplikací. Služba při změně okna rozpozná plochu a nabídku podle názvu zobrazení Quickstepu. Nic si neukládá. Vypnutím zvolíš jednobarevnou lištu.",13,GREY,false,2);
         text(content,"Rychlé vypnutí",16,WHITE,true,22);
         text(content,"Podrž Domů. Zůstane ovládání zvolené v Androidu. Na šířku a při zamčení se tlačítka aplikace skryjí.",14,GREY,false,4);
         primary.setOnClickListener(v -> {
@@ -286,22 +297,23 @@ public final class MainActivity extends Activity {
         boolean gesture = bottom >= dp(18) && bottom < dp(32);
         if (active && supported) s.rememberInset(bottom);
         gestureOptions.setVisibility(gesture ? View.VISIBLE : View.GONE);
+        colorOptions.setVisibility(gesture ? View.GONE : View.VISIBLE);
         mode.setText(gesture
-                ? "Gesta jsou zapnutá. Tři tlačítka se zobrazí přímo nad tapetou."
-                : "Pro průhlednou lištu zvol v Navigaci systému gesta. Tlačítka zůstanou v aplikaci.");
+                ? "Pro původní výšku lišty zvol v Navigaci systému tři tlačítka. Teď máš zapnutá gesta."
+                : "Tlačítka se vejdou do původní lišty. Místo nad ní zůstane volné pro ikony.");
         navigation.setVisibility(trial ? View.GONE : View.VISIBLE);
         primary.setVisibility(s == null || (!active && supported) ? View.VISIBLE : View.GONE);
         restore.setVisibility(active || trial ? View.VISIBLE : View.GONE);
         settings.setVisibility(s != null ? View.VISIBLE : View.GONE);
         if (s == null) {
             status.setText("Povol službu přístupnosti");
-            details.setText("Vyber T Phone Navigation a zapni službu. Pak se vrať sem. Služba provádí jen povely tlačítek. Nečte obrazovku a nemá přístup k internetu.");
+            details.setText("Zapni T Phone Navigation a vrať se sem. Pro barvy lišty služba sleduje změny oken a název zobrazení Quickstepu. Nemá přístup k internetu.");
             primary.setText("Otevřít přístupnost");
         } else if (active) {
             status.setText(s.visible() ? "Lišta je zapnutá" : "Lišta je pozastavená");
             details.setText(!s.visible() ? "Lišta čeká na odemčení a spodní navigační oblast na výšku."
                     : gesture ? "Tlačítka reagují bez čekání. Výšku a obrys ikon můžeš změnit níže. Čárku zobrazuje Android."
-                    : "Malé podklady zakrývají původní tlačítka. Při odemčení je můžeš na okamžik zahlédnout.");
+                    : "Výšku určuje Android. Výchozí rozestup odpovídá T Phone 2 Pro. Podržením Domů vrátíš původní tlačítka.");
         } else if (!supported) {
             status.setText("Chybí prostor pro lištu");
             details.setText("Otoč telefon na výšku. Pokud máš skrytou čárku gest, zapni ji nebo zvol v Androidu tři tlačítka.");
@@ -311,13 +323,15 @@ public final class MainActivity extends Activity {
             primary.setText("Ponechat lištu");
         } else {
             status.setText("Služba je připravená");
-            details.setText("Vyzkoušej tři tlačítka dole na displeji. Pokud změnu nepotvrdíš, sama se zruší.");
+            details.setText(gesture ? "Pokud chceš nechat gesta, vyzkoušej tlačítka. Mohou překrývat ikony na ploše."
+                    : "Volba Barvy T Phone níže rozliší plochu a menu podle názvu zobrazení Quickstepu. Bez potvrzení se lišta sama vypne.");
             primary.setText("Vyzkoušet na 30 s");
         }
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (NavService.current() != null) NavService.current().inSetup();
         tick.run();
     }
 

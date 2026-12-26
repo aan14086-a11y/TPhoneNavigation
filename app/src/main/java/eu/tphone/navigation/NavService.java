@@ -1,6 +1,7 @@
 package eu.tphone.navigation;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -22,6 +23,8 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import java.util.Locale;
+import eu.tphone.navigation.NavRow.Skin;
 
 public final class NavService extends AccessibilityService {
     private static final int[] ACTIONS = {GLOBAL_ACTION_RECENTS, GLOBAL_ACTION_HOME, GLOBAL_ACTION_BACK};
@@ -49,6 +52,9 @@ public final class NavService extends AccessibilityService {
     private int displayState = Display.STATE_UNKNOWN;
     private int pendingChecks;
     private int attachFailures;
+    static final String COLORS = "tphoneColors";
+    private boolean colors;
+    private Skin scene;
 
     // Screen broadcasts can arrive while the keyguard is still showing or before
     // SystemUI has recalculated insets. Never treat these transient states as opt-out.
@@ -129,7 +135,39 @@ public final class NavService extends AccessibilityService {
         keep = getSharedPreferences("navigation", MODE_PRIVATE).getBoolean(ENABLED, false);
         measuredHeight = getSharedPreferences("navigation", MODE_PRIVATE).getInt("height", 0);
         liftDp = getSharedPreferences("navigation", MODE_PRIVATE).getInt(NavRow.LIFT, 0);
+        colors = getSharedPreferences("navigation", MODE_PRIVATE).getBoolean(COLORS, true);
         stateChanged();
+    }
+
+    void useColors(boolean enabled) {
+        colors = enabled;
+        scene = Skin.SETUP;
+        syncEvents();
+        paintBar();
+    }
+
+    void inSetup() {
+        scene = Skin.SETUP;
+        paintBar();
+    }
+
+    private void paintBar() {
+        if (bar == null || bar.gestures()) return;
+        boolean night = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        bar.setSkin(colors && scene != null ? scene : night ? Skin.DARK : Skin.LIGHT);
+    }
+
+    private void syncEvents() {
+        if (current != this) return;
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (info == null) return;
+        int types = colors && bar != null && !bar.gestures()
+                ? AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED : 0;
+        if (types == info.eventTypes) return;
+        info.eventTypes = types;
+        info.notificationTimeout = 0;
+        setServiceInfo(info);
     }
 
     void setLift(int dp) {
@@ -187,6 +225,7 @@ public final class NavService extends AccessibilityService {
         pendingChecks = 0;
         attachFailures = 0;
         measuredHeight = pixels;
+        scene = Skin.SETUP;
         deadline = SystemClock.elapsedRealtime() + 30000L;
         ui.postDelayed(expire, 30000L);
         refreshBar();
@@ -239,8 +278,13 @@ public final class NavService extends AccessibilityService {
     }
 
     private void onKeyClick(NavRow row, int action) {
-        if (canUse(row) && !performGlobalAction(action)) {
+        if (!canUse(row)) return;
+        if (!performGlobalAction(action)) {
             stopPanel("Android akci odmítl. Lišta je vypnutá.");
+        } else if (colors && !row.gestures()) {
+            if (action == GLOBAL_ACTION_HOME) scene = Skin.HOME;
+            else if (action == GLOBAL_ACTION_RECENTS) scene = null;
+            paintBar();
         }
     }
 
@@ -340,6 +384,7 @@ public final class NavService extends AccessibilityService {
                 && barDensity == density && bar.gestures() == gesture && bar.bottomGap() == gap) {
             setParked(false);
             if (bar != null && gesture) resizeGestureRow();
+            else paintBar();
             return;
         }
         removeBar();
@@ -379,6 +424,8 @@ public final class NavService extends AccessibilityService {
             windows.addView(row, params);
             bar = row;
             barDensity = density;
+            paintBar();
+            syncEvents();
             row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View v) {}
                 @Override public void onViewDetachedFromWindow(View v) {
@@ -423,6 +470,7 @@ public final class NavService extends AccessibilityService {
         LinearLayout old = bar;
         bar = null;
         parked = false;
+        syncEvents();
         if (old != null) {
             try {
                 windows.removeView(old);
@@ -437,7 +485,40 @@ public final class NavService extends AccessibilityService {
         stateChanged();
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent ignored) {}
+    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || !colors || bar == null || bar.gestures() || parked || !unlocked()) return;
+        CharSequence pkg = event.getPackageName();
+        if (pkg == null || "com.android.systemui".contentEquals(pkg)) return;
+        if (getPackageName().contentEquals(pkg)) {
+            if (MainActivity.class.getName().equals(String.valueOf(event.getClassName()))) inSetup();
+            return;
+        }
+        if ("com.android.launcher3".contentEquals(pkg)
+                || "com.google.android.apps.nexuslauncher".contentEquals(pkg)) {
+            scene = launcherScene(event);
+        } else {
+            scene = null;
+        }
+        paintBar();
+    }
+
+    // Only Quickstep's short state label is needed to tell two views of the
+    // same activity apart. No window trees, screenshots or history.
+    private Skin launcherScene(AccessibilityEvent event) {
+        String cls = String.valueOf(event.getClassName()).toLowerCase(Locale.ROOT);
+        if (cls.contains("recents") || cls.contains("overview")) return null;
+        if (cls.contains("allapps")) return Skin.DRAWER;
+        for (CharSequence label : event.getText()) {
+            if (label == null || label.length() > 160) continue;
+            String s = label.toString().toLowerCase(Locale.ROOT);
+            if (s.contains("overview") || s.contains("recent apps") || s.contains("přehled")
+                    || s.contains("nedávn")) return null;
+            if (s.contains("aplikac") || s.contains("apps") || s.contains("app drawer")
+                    || s.contains("app list") || s.contains("zásuvka")) return Skin.DRAWER;
+        }
+        return Skin.HOME;
+    }
     @Override public void onInterrupt() {}
 
     private void disconnect() {

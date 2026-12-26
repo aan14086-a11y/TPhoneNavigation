@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">T Phone Navigation</string>
-    <string name="service_description">Po zapnutí v aplikaci zobrazí tři tlačítka ve spodním okraji obrazovky. Klepnutím vyvoláš Přehled, Domů nebo Zpět. Podržením Domů vypneš lištu aplikace. Služba nečte obsah obrazovky.</string>
+    <string name="service_description">Tlačítka vyvolají Přehled, Domů a Zpět. Podržením Domů vypneš lištu. Pro volbu Barvy T Phone služba sleduje změny oken a název zobrazení Quickstepu. Nečte obsah oken, nepořizuje snímky a nemá přístup k internetu.</string>
 </resources>
