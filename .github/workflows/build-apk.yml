@@ -46,3 +46,30 @@ jobs:
           name: TPhoneNavigation
           path: TPhoneNavigation.apk
           if-no-files-found: error
+
+  android-15:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    needs: build
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: TPhoneNavigation
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test controls on an isolated Android 15 emulator
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash ci/test-emulator.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Android15-test
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7

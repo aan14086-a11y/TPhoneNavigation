@@ -1,3 +1,16 @@
-# T Phone Navigation
+# T Phone Navigation 1.1
 
-Testovací Android 15 aplikace pro alternativní navigační lištu s pořadím Přehled | Domů | Zpět. Původní systémová navigace zůstává viditelná. Po instalaci je nutné ručně povolit službu přístupnosti. APK se sestavuje v GitHub Actions a je dostupné v artefaktech běhu.
+Zpět vpravo, Domů uprostřed, Přehled aplikací vlevo. Testovací Android aplikace pro třítlačítkovou navigaci na výšku. Vytváří vlastní panel v místě systémové lišty přes službu přístupnosti. Systémové nastavení nemění a nepotřebuje root.
+
+## Použití
+
+1. V části Actions vyber úspěšný běh a stáhni artefakt TPhoneNavigation. Rozbal ZIP a nainstaluj APK.
+2. V telefonu ponech navigaci třemi tlačítky. Spusť T Phone Navigation, otevři Přístupnost a povol službu T Phone Navigation.
+3. Vrať se do aplikace a klepni na **Vyzkoušet na 30 s**. Zkontroluj, že dole vidíš jednu řadu tlačítek a že fungují. V aplikaci zvol **Ponechat lištu**, jinak se po 30 sekundách vrátí původní tlačítka.
+4. Podržením prostředního tlačítka na nové liště ji vypneš. Můžeš také použít **Vrátit původní tlačítka** nebo vypnout službu v Přístupnosti.
+
+Služba nevyžaduje čtení obsahu oken, snímky obrazovky, odběr událostí přístupnosti ani přístup k síti. Používá tři globální navigační akce po klepnutí. Na šířku a při uzamčení se panel skryje. Překrytí může záviset na výrobci a verzi systému. Může překrýt další tlačítka Androidu včetně přepínače klávesnic. Při problémech podrž Domů a vrať se k původním tlačítkům.
+
+## Sestavení a kontrola
+
+JDK 17, Gradle 8.9, Android SDK 35. Příkaz `gradle :app:assembleDebug` vytvoří testovací APK. GitHub Actions ověřuje podpis a testuje navigaci na samostatném emulátoru Androidu 15. Testovací podpis se na novém stroji může změnit, takže starší instalaci s jiným podpisem bude nutné před aktualizací odinstalovat.

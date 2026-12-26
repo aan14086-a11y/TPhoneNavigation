@@ -1,1 +1,4 @@
-<resources><string name="service_description">Vlastní navigační tlačítka Přehled, Domů a Zpět. Původní systémová lišta zůstává.</string></resources>
+<resources>
+    <string name="app_name">T Phone Navigation</string>
+    <string name="service_description">Po zapnutí v aplikaci zobrazí lištu přes původní tlačítka. Klepnutím vyvoláš Přehled, Domů nebo Zpět. Podržením Domů vrátíš původní lištu. Služba nečte obsah obrazovky.</string>
+</resources>
