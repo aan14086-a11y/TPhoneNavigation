@@ -381,9 +381,20 @@ def test_gestures(positions):
             wait_focus(*targets)
         except AssertionError:
             capture("missed-" + name)
-            tap(x, 1532)
-            time.sleep(1)
-            print("TEST diagnostic upper edge", name, focused(), flush=True)
+            Path("evidence/guest-log.txt").write_text(shell("logcat", "-d", "-t", "1500"))
+            if name == "recents":
+                # Distinguish an unavailable overview in the guest launcher from
+                # a lost accessibility click. These probes cannot pass the test.
+                shell("input", "keyevent", "KEYCODE_APP_SWITCH")
+                time.sleep(2)
+                print("TEST diagnostic APP_SWITCH", focused(), flush=True)
+                capture("guest-app-switch")
+                shell("input", "keyevent", "KEYCODE_HOME")
+                time.sleep(2)
+                tap(x, 1548)
+                time.sleep(1.5)
+                print("TEST diagnostic Recents from Home", focused(), flush=True)
+                capture("guest-overview-from-home")
             raise
         capture("14-gesture-" + name)
         print("TEST gesture tap", name, flush=True)

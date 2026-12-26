@@ -35,6 +35,7 @@ public final class NavService extends AccessibilityService {
         if (this.deadline != 0) stopPanel("Zkouška skončila. Lišta je vypnutá.");
     };
     private final Runnable refresh = this::refreshBar;
+    private Runnable pendingAction;
     private WindowManager windows;
     private NavRow bar;
     private boolean parked;
@@ -224,9 +225,34 @@ public final class NavService extends AccessibilityService {
         return current == this && bar == row && visible() && interactive() && unlocked();
     }
 
+    private void cancelAction() {
+        if (pendingAction != null) ui.removeCallbacks(pendingAction);
+        pendingAction = null;
+    }
+
+    private void onKeyClick(NavRow row, int action) {
+        if (!canUse(row)) return;
+        cancelAction();
+        Runnable invoke = () -> {
+            pendingAction = null;
+            if (canUse(row) && !performGlobalAction(action)) {
+                stopPanel("Android akci odmítl. Lišta je vypnutá.");
+            }
+        };
+        // Let the launcher's swipe recognizer finish handling the tap before
+        // requesting a new transition. Haptic feedback still fires on key down.
+        if (row.gestures() && action != GLOBAL_ACTION_BACK) {
+            pendingAction = invoke;
+            ui.postDelayed(invoke, action == GLOBAL_ACTION_RECENTS ? 250 : 100);
+        } else {
+            invoke.run();
+        }
+    }
+
     // Keep only an already confirmed window warm. A trial is still disposable.
     // Never leave an invisible touch target over the system controls.
     private void suspendBar() {
+        cancelAction();
         ui.removeCallbacks(refresh);
         if (keep && bar != null && bar.isAttachedToWindow()) setParked(true);
         else removeBar();
@@ -315,11 +341,7 @@ public final class NavService extends AccessibilityService {
         for (int i = 0; i < ACTIONS.length; i++) {
             NavKey key = new NavKey(this, i, false, gesture);
             final int action = ACTIONS[i];
-            key.setOnClickListener(v -> {
-                if (canUse(row) && !performGlobalAction(action)) {
-                    stopPanel("Android akci odmítl. Lišta je vypnutá.");
-                }
-            });
+            key.setOnClickListener(v -> onKeyClick(row, action));
             if (action == GLOBAL_ACTION_HOME) {
                 key.setOnLongClickListener(v -> {
                     if (canUse(row)) stopPanel("Lišta je vypnutá.");
@@ -391,6 +413,7 @@ public final class NavService extends AccessibilityService {
     }
 
     private void removeBar() {
+        cancelAction();
         ui.removeCallbacks(refresh);
         LinearLayout old = bar;
         bar = null;
