@@ -243,7 +243,10 @@ public final class NavService extends AccessibilityService {
         // requesting a new transition. Haptic feedback still fires on key down.
         if (row.gestures() && action != GLOBAL_ACTION_BACK) {
             pendingAction = invoke;
-            ui.postDelayed(invoke, action == GLOBAL_ACTION_RECENTS ? 250 : 100);
+            // A tap in the system swipe strip can start a short-lived overview
+            // transition. If we send Home or Recents inside it, the launcher
+            // can cancel our command when it cancels that transition.
+            ui.postDelayed(invoke, 500L);
         } else {
             invoke.run();
         }

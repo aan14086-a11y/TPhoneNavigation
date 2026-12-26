@@ -64,10 +64,19 @@ def mint(rgb):
 
 
 def click_primary():
-    pixel = display()
-    rows = max(groups(y for y in range(650, 1440) if mint(pixel(100,y))), key=len)
-    assert len(rows) >= 60, ("No primary action", len(rows))
-    tap(100, (rows[0] + rows[-1]) // 2)
+    for _ in range(5):
+        pixel = display()
+        rows = max(groups(y for y in range(650, 1440) if mint(pixel(100,y))), key=len, default=[])
+        if len(rows) >= 60:
+            tap(100, (rows[0] + rows[-1]) // 2)
+            return
+        focus = focused()
+        if "Application Not Responding: com.google.android.apps.nexuslauncher}" in focus:
+            # Only the disposable launcher's Wait button on our 720 x 1600 AVD.
+            capture("launcher-startup-wait")
+            tap(290, 934)
+        time.sleep(1)
+    raise AssertionError("No primary action")
 
 
 def centers(stage):
@@ -381,7 +390,9 @@ def test_gestures(positions):
             wait_focus(*targets)
         except AssertionError:
             capture("missed-" + name)
-            Path("evidence/guest-log.txt").write_text(shell("logcat", "-d", "-t", "1500"))
+            logs = shell("logcat", "-d", "-t", "2000")
+            Path("evidence/guest-navigation.txt").write_text("\n".join(line for line in logs.splitlines()
+                 if any(t in line for t in ("SystemActions", "InputConsumer", "SwipeUpHandler", "NavService", "OverviewCommandHelper"))))
             if name == "recents":
                 # Distinguish an unavailable overview in the guest launcher from
                 # a lost accessibility click. These probes cannot pass the test.
@@ -413,6 +424,16 @@ def test_gestures(positions):
     assert sorted(deltas)[3] < 40, deltas
     assert 'name="confirmed" value="true"' not in prefs()
     print("TEST gestures OK: transparent strip, swipe unlock, three keys, manual stop", flush=True)
+    # Check a fresh trial when Android is already in gesture mode.
+    launch()
+    click_primary()
+    wait_bar("shown", height=48)
+    click_primary()
+    assert 'name="confirmed" value="true"' in prefs()
+    tap(360, 1548)
+    wait_focus("launcher")
+    check_gesture_home(positions, "17-gesture-confirmed")
+    print("TEST start in gestures OK", flush=True)
 
 
 cold = "--cold-boot" in sys.argv
