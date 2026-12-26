@@ -64,9 +64,7 @@ final class NavKey extends View {
         float x = getWidth() / 2f, y = getHeight() / 2f;
         float r = Math.min(7.5f * density, Math.min(x,y) * .55f);
         if (gesture) {
-            // Leave a gap below the icons for Android's own gesture handle.
-            y = getHeight() * .39f;
-            r = Math.min(6.6f * density, y * .69f);
+            r = Math.min(7f * density, y * .60f);
             symbol(canvas, x, y, r, outline);
         }
         symbol(canvas, x, y, r, ink);

@@ -6,7 +6,7 @@ Přehled aplikací vlevo, Domů uprostřed, Zpět vpravo. Klepací tlačítka se
 
 Pro zobrazení tapety pod tlačítky otevři v aplikaci **Navigace systému** a vyber **Navigace gesty**. Pokud se otevře hlavní nastavení, vyhledej v něm „Navigace systému“. Přepni se zpět do aplikace a zapni lištu. Tlačítka ovládáš klepnutím jako dřív. Android už při odemčení nevykresluje trojici v opačném pořadí. Vlastní tlačítka se objeví po odemčení, krátce tedy může být vidět jen tenká systémová čárka. Na ploše je pod ikonami přímo tapeta, v aplikacích jejich vlastní pozadí.
 
-V režimu gest je místo pro dotyk nižší, na běžném telefonu má výšku 24 dp. Systémová gesta zůstávají dostupná. Pokud tlačítka na tvém telefonu nefungují spolehlivě, zvol v Navigaci systému znovu tři tlačítka. Tehdy malá tmavá pole překryjí původní ikony, okolí zůstane průhledné. Při odemčení můžeš v tomto režimu krátce zahlédnout původní pořadí.
+V režimu gest jsou ikony nad čárkou. Na Androidu 15 jsou aktivní jen tři menší oblasti kolem ikon. Mohou překrýt část spodního okraje aplikace. Systémová gesta zůstávají dostupná. Pokud tlačítka na tvém telefonu nefungují spolehlivě, zvol v Navigaci systému znovu tři tlačítka. Tehdy malá tmavá pole překryjí původní ikony, okolí zůstane průhledné. Při odemčení můžeš v tomto režimu krátce zahlédnout původní pořadí.
 
 ## Probuzení a restart
 

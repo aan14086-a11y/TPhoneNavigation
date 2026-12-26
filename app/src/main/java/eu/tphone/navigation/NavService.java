@@ -302,7 +302,7 @@ public final class NavService extends AccessibilityService {
         pendingChecks = 0;
         int density = getResources().getDisplayMetrics().densityDpi;
         // Android's standard gesture strip is 24 dp vs 48 dp for buttons.
-        // Never extend a touch target above the actual navigation inset.
+        // The gesture row has three separate small touch regions.
         boolean gesture = height < 32 * getResources().getDisplayMetrics().density;
         if (bar != null && bar.isAttachedToWindow() && bar.getLayoutParams().height == height
                 && barDensity == density) {
@@ -339,6 +339,7 @@ public final class NavService extends AccessibilityService {
         params.setTitle("T Phone Navigation");
         params.windowAnimations = 0;
         params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        params.y = row.bottomGap();
         if (Build.VERSION.SDK_INT >= 30) params.setFitInsetsTypes(0);
         else row.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -364,7 +365,7 @@ public final class NavService extends AccessibilityService {
                 int[] pos = new int[2];
                 row.getLocationOnScreen(pos);
                 int bottom = windows.getCurrentWindowMetrics().getBounds().bottom;
-                if (Math.abs(pos[1] + row.getHeight() - bottom) > 2) {
+                if (Math.abs(pos[1] + row.getHeight() + row.bottomGap() - bottom) > 2) {
                     retryWindow("Android posunul lištu mimo spodní okraj.");
                 } else {
                     attachFailures = 0;

@@ -141,7 +141,7 @@ def panel(height=None):
     # Check the window itself too. A newly added window can reuse its service token.
     identity = (re.match(r"Window\{(\w+)", row)[1],
                 re.search(r"mToken=WindowToken\{(\w+)", row)[1])
-    if height is not None and not re.search(rf"frame=\[\d+,{1600-height}\]\[\d+,1600\]", row):
+    if height is not None and not re.search(rf"frame=\[\d+,{1572-height}\]\[\d+,1572\]", row):
         return "transition", identity
     alpha = re.search(r"\b(?:alpha|mAlpha)=([\d.]+)", row)
     opacity = float(alpha[1]) if alpha else 1.0  # default omitted in dumpsys
@@ -346,8 +346,8 @@ def check_gesture_home(positions, stage):
     # On this 320 dpi guest the navigation inset is 24 dp. The touch targets
     # and glyphs are above the native handle. The launcher shows through.
     for x in positions:
-        assert min(pixel(x,1571)) > 224, (stage, x, pixel(x,1571))
-    background = {x: pixel(x,1571) for x in (185, 204, 266, 294, 426, 454, 516, 534)}
+        assert min(pixel(x,1548)) > 224, (stage, x, pixel(x,1548))
+    background = {x: pixel(x,1548) for x in (185, 204, 266, 294, 426, 454, 516, 534)}
     assert len(set(background.values())) >= 3, ("Solid background", stage, background)
     # The old outer glyphs were centered at x=185 and 534. Detect a stock
     # icon by contrast against wallpaper samples immediately to either side.
@@ -374,22 +374,30 @@ def test_gestures(positions):
         shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
         wait_focus("com.android.settings")
         wait_bar("shown", height=48)
-        time.sleep(.8)
-        tap(x, 1571)
-        wait_focus(*targets)
+        time.sleep(1.6)
+        tap(x, 1548)
+        Path(f"evidence/gesture-{name}-haptics.txt").write_text(shell("dumpsys", "vibrator_manager"))
+        try:
+            wait_focus(*targets)
+        except AssertionError:
+            capture("missed-" + name)
+            tap(x, 1532)
+            time.sleep(1)
+            print("TEST diagnostic upper edge", name, focused(), flush=True)
+            raise
         capture("14-gesture-" + name)
         print("TEST gesture tap", name, flush=True)
     shell("input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
     behind = check_gesture_home(positions, "15-gesture-before-stop")
-    shell("input", "swipe", 360, 1571, 360, 1571, 1400)
+    shell("input", "swipe", 360, 1548, 360, 1548, 1400)
     wait_bar("absent")
     wait_focus("launcher")
     time.sleep(2)
     capture("16-gesture-stopped")
     pixel = display()
     # Allow for wallpaper panning and the native handle's appearance animation.
-    deltas = [max(abs(a-b) for a,b in zip(rgb, pixel(x,1571))) for x,rgb in behind.items()]
+    deltas = [max(abs(a-b) for a,b in zip(rgb, pixel(x,1548))) for x,rgb in behind.items()]
     print("TEST gesture wallpaper differences", deltas, flush=True)
     assert sorted(deltas)[3] < 40, deltas
     assert 'name="confirmed" value="true"' not in prefs()
@@ -466,7 +474,7 @@ finally:
     if cold:
         events = shell("logcat", "-b", "events", "-d")
         Path("evidence/boot-events.txt").write_text("\n".join(line for line in events.splitlines()
-              if "am_anr" in line or "am_crash" in line or pkg in line))
+              if any(t in line for t in ("am_anr", "am_crash", "wm_task", "wm_resume", pkg))))
         assert not any("am_anr" in line and pkg in line for line in events.splitlines())
     print(crashes[-1600:])
     assert "Process: " + pkg not in crashes

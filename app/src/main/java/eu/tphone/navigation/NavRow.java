@@ -3,6 +3,8 @@ package eu.tphone.navigation;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Region;
+import android.os.Build;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -44,6 +46,27 @@ final class NavRow extends LinearLayout {
     }
 
     boolean gestures() { return gesture; }
+
+    // At 24 dp the stock handle runs through the middle of the inset.
+    // Put the circles just above it at roughly the original buttons' height.
+    int bottomGap() {
+        return gesture && Build.VERSION.SDK_INT >= 33 ? Math.round(14 * density) : 0;
+    }
+
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        if (!gesture || !changed || Build.VERSION.SDK_INT < 33 || getRootSurfaceControl() == null) return;
+        // The shifted top edge can overlap the content of the underlying app.
+        // Only the three icons and their immediate margins consume touches there.
+        Region targets = new Region();
+        int half = Math.round(17 * density);
+        for (int i = 0; i < getChildCount(); i++) {
+            View key = getChildAt(i);
+            int x = (key.getLeft() + key.getRight()) / 2;
+            targets.op(x - half, 0, x + half, getHeight(), Region.Op.UNION);
+        }
+        getRootSurfaceControl().setTouchableRegion(targets);
+    }
 
     private float step(int screen) {
         return Math.min(screen / 3f, Math.max(48 * density,
