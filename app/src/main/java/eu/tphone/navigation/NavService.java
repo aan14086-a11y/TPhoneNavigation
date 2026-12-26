@@ -1,0 +1,9 @@
+package eu.tphone.navigation;
+import android.accessibilityservice.AccessibilityService;import android.view.accessibility.AccessibilityEvent;import android.graphics.Color;import android.graphics.PixelFormat;import android.view.*;import android.widget.*;import android.content.Context;
+public class NavService extends AccessibilityService {
+ private WindowManager wm;private LinearLayout bar;
+ @Override protected void onServiceConnected(){super.onServiceConnected();wm=(WindowManager)getSystemService(Context.WINDOW_SERVICE);bar=new LinearLayout(this);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setBackgroundColor(Color.rgb(28,28,30));String[] symbols={"□","○","◁"};int[] actions={GLOBAL_ACTION_RECENTS,GLOBAL_ACTION_HOME,GLOBAL_ACTION_BACK};for(int i=0;i<3;i++){final int action=actions[i];Button b=new Button(this);b.setText(symbols[i]);b.setTextSize(24);b.setTextColor(Color.WHITE);b.setAllCaps(false);b.setBackgroundColor(Color.TRANSPARENT);bar.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));b.setOnClickListener(v->performGlobalAction(action));}WindowManager.LayoutParams p=new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,dp(52),WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);p.gravity=Gravity.BOTTOM;p.y=dp(55);wm.addView(bar,p);}
+ private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
+ @Override public void onAccessibilityEvent(AccessibilityEvent e){}@Override public void onInterrupt(){}
+ @Override public void onDestroy(){if(bar!=null&&wm!=null){wm.removeView(bar);bar=null;}super.onDestroy();}
+}
