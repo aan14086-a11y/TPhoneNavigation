@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
         });
         LinearLayout content = column(18, 18);
         scroll.addView(content, new ScrollView.LayoutParams(-1,-2));
-        text(content,"T PHONE NAVIGATION     /     1.2.2",12,MINT,true,0).setLetterSpacing(.08f);
+        text(content,"T PHONE NAVIGATION     /     1.2.3",12,MINT,true,0).setLetterSpacing(.08f);
         text(content,"Zpět vpravo",32,WHITE,true,8);
         text(content,"Na výšku se prohodí krajní tlačítka. Na šířku zůstane původní ovládání.",15,GREY,false,6);
 

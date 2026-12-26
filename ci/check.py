@@ -2,6 +2,7 @@
 import os
 import itertools
 from pathlib import Path
+import re
 import struct
 import subprocess
 import time
@@ -121,39 +122,97 @@ def focused():
     return value
 
 
-def shown():
-    return "T Phone Navigation" in shell("dumpsys", "window", "windows")
-
+def panel():
+    dump = shell("dumpsys", "window", "windows")
+    rows = [r for r in re.split(r"(?m)^ *Window #\d+ ", dump)
+            if re.match(r"Window\{\w+ u0 T Phone Navigation\}:", r)]
+    if not rows:
+        return "absent", None
+    assert len(rows) == 1, "Duplicate navigation windows"
+    row = rows[0]
+    assert "package=" + pkg in row and "ty=ACCESSIBILITY_OVERLAY" in row
+    # Check the window itself too. A newly added window can reuse its service token.
+    identity = (re.match(r"Window\{(\w+)", row)[1],
+                re.search(r"mToken=WindowToken\{(\w+)", row)[1])
+    alpha = re.search(r"\b(?:alpha|mAlpha)=([\d.]+)", row)
+    opacity = float(alpha[1]) if alpha else 1.0  # default omitted in dumpsys
+    touchable = "NOT_TOUCHABLE" not in row
+    if not touchable and opacity == 0:
+        return "parked", identity
+    if touchable and opacity == 1 and "isVisible=true" in row and "Surface: shown=true" in row:
+        return "shown", identity
+    return "transition", identity
 
 
 def wait_bar(expected, timeout=10):
-    t = time.monotonic()
-    while time.monotonic() - t < timeout:
-        if shown() == expected:
-            return
-        time.sleep(.25)
-    raise AssertionError(("panel visible", shown(), "expected", expected))
+    deadline = time.monotonic() + timeout
+    while True:
+        state, identity = panel()
+        if state == expected:
+            return identity
+        if time.monotonic() >= deadline:
+            raise AssertionError(("panel", state, identity, "expected", expected))
+        time.sleep(.2)
 
 
-def wake(expected, delay):
+def record_unlock():
+    try:
+        return subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "screenrecord",
+                                 "--size", "720x1600", "--time-limit", "5",
+                                 "/sdcard/unlock.mp4"])
+    except OSError as err:
+        print("Optional recording unavailable", err, flush=True)
+
+
+def save_unlock(proc):
+    try:
+        if proc.wait(timeout=8) == 0:
+            adb("pull", "/sdcard/unlock.mp4", "evidence/unlock.mp4")
+    except (OSError, subprocess.SubprocessError) as err:
+        print("Optional recording unavailable", err, flush=True)
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+
+def wake(expected, delay, identity=None, record=False):
     shell("input", "keyevent", "KEYCODE_WAKEUP")
-    time.sleep(delay)
-    # This AVD has the default swipe screen with no device credential.
-    if "isStatusBarKeyguard=true" in shell("dumpsys", "window", "policy"):
-        assert not shown(), "Panel over lock screen"
-        print("TEST hidden while locked", flush=True)
-    shell("wm", "dismiss-keyguard")
-    wait_bar(expected, 25)
+    if record:
+        time.sleep(delay - 1)
+    recorder = record_unlock() if record else None
+    try:
+        time.sleep(1 if record else delay)
+        # This AVD has the default swipe screen with no device credential.
+        if "isStatusBarKeyguard=true" in shell("dumpsys", "window", "policy"):
+            state = panel()
+            if identity:
+                assert state == ("parked", identity), state
+            else:
+                assert state[0] == "absent" or (expected and state[0] == "parked"), state
+            print("TEST hidden while locked", state, flush=True)
+        shell("wm", "dismiss-keyguard")
+        target = "shown" if expected else "absent"
+        restored = wait_bar(target, 25)
+        if identity:
+            assert restored == identity, ("Window recreated", identity, restored)
+    finally:
+        if recorder:
+            save_unlock(recorder)
     time.sleep(1.3)
-    assert shown() == expected
+    assert panel() == (target, restored)
 
 
-def sleep_cycle(expected, delay):
+def sleep_cycle(expected, delay, record=False):
+    identity = wait_bar("shown" if expected else "absent")
     shell("input", "keyevent", "KEYCODE_SLEEP")
-    wait_bar(False)
+    target = "parked" if expected else "absent"
+    assert wait_bar(target) == identity
     time.sleep(1.3)
-    assert not shown()
-    wake(expected, delay)
+    assert panel() == (target, identity)
+    if expected:
+        Path("evidence/sleep-windows.txt").write_text(shell("dumpsys", "window", "windows"))
+        print("TEST transparent, non-touchable while asleep", identity, flush=True)
+    wake(expected, delay, identity, record)
     print("TEST wake restored" if expected else "TEST wake stayed off", delay, flush=True)
 
 
@@ -165,7 +224,7 @@ def prepare_restart():
     # Use non-default spacing to distinguish our overlay from SystemUI.
     click_primary()
     click_primary()
-    wait_bar(True)
+    wait_bar("shown")
     pixel = display()
     thumb = max(groups(y for y in range(495, 880) if mint(pixel(360,y))), key=len)
     tap(230, (thumb[0] + thumb[-1]) // 2)
@@ -174,13 +233,16 @@ def prepare_restart():
     assert 'name="confirmed" value="true"' in prefs()
     assert 'name="keyHaptics" value="true"' in prefs()
     shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
+    for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        shell("settings", "put", "global", scale, 1)
     time.sleep(1.2)
     for i, delay in enumerate((.5, 3.5), 1):
-        sleep_cycle(True, delay)
+        sleep_cycle(True, delay, record=i == 2)
         assert "com.android.settings" in focused()
         assert centers("wake " + str(i)) == positions
         capture("10-wake-" + str(i))
     tap(positions[1], 1552)
+    time.sleep(.8)
     assert "launcher" in focused().lower()
     Path("evidence/expected.json").write_text(json.dumps(positions))
     print("TEST ready for cold boot", flush=True)
@@ -230,7 +292,7 @@ try:
     capture("03-trial")
     click_primary()
     capture("04-on")
-    assert shown(), "No navigation panel"
+    wait_bar("shown")
     print("TEST overlay enabled", flush=True)
     # Back from Android Settings should bring the setup screen back.
     shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
@@ -257,13 +319,13 @@ try:
     test_spacing(original)
     shell("input", "swipe", 360, 1552, 360, 1552, 1400)
     capture("08-restored")
-    assert not shown(), "Long press failed to restore original bar"
+    wait_bar("absent")
     print("TEST long press = restore", flush=True)
     sleep_cycle(False, 1)
     click_primary()
-    assert shown()
+    wait_bar("shown")
     time.sleep(31)
-    assert not shown(), "Preview did not expire"
+    assert panel()[0] == "absent", "Preview did not expire"
     print("TEST trial expires", flush=True)
     capture("09-expired")
     prepare_restart()

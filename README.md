@@ -1,10 +1,12 @@
-# T Phone Navigation 1.2.2
+# T Phone Navigation 1.2.3
 
 Zpět vpravo, Domů uprostřed, Přehled aplikací vlevo. Testovací Android aplikace pro třítlačítkovou navigaci na výšku. Vytváří vlastní panel v místě systémové lišty přes službu přístupnosti. Systémové nastavení nemění a nepotřebuje root.
 
 ## Probuzení a restart
 
-Po volbě **Ponechat lištu** si aplikace zapamatuje zapnutí, rozestup i vibrace. Při zhasnutí a na zamčené obrazovce se vlastní tlačítka skryjí. Po odemčení na výšku se vrátí, i když Android dokončí odemykání později. Po vypnutí a zapnutí telefonu se obnoví při prvním odemčení, jakmile Android znovu připojí povolenou službu přístupnosti. Aplikaci nemusíš otevírat.
+Po volbě **Ponechat lištu** si aplikace zapamatuje zapnutí, rozestup i vibrace. Při zhasnutí displeje nechá okno připravené. Dokud je telefon zamčený, lišta je průhledná a nepřijímá dotyky. Jakmile Android po odemčení na výšku zpřístupní tři systémová tlačítka, aplikace může znovu zobrazit stejné okno. Tím se zkrátí přepnutí mezi lištami. Během odemykání může být na některých telefonech krátce vidět systémová lišta.
+
+Po vypnutí a zapnutí telefonu se lišta obnoví při prvním odemčení, jakmile Android znovu připojí povolenou službu přístupnosti. Aplikaci nemusíš otevírat.
 
 Po podržení Domů nebo volbě **Vrátit původní tlačítka** zůstane panel vypnutý. Nepotvrzená zkouška se po restartu neobnovuje. Aplikace sama nezapíná oprávnění přístupnosti. Pokud je telefon odebere, je nutné službu povolit v nastavení Androidu.
 

@@ -30,17 +30,21 @@ public final class NavService extends AccessibilityService {
     private static NavService current;
     static NavService current() { return current; }
 
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Handler ui = Handler.createAsync(Looper.getMainLooper());
     private final Runnable expire = () -> {
         if (this.deadline != 0) stopPanel("Zkouška skončila. Původní tlačítka jsou zpět.");
     };
     private final Runnable refresh = this::refreshBar;
     private WindowManager windows;
     private NavRow bar;
+    private boolean parked;
+    private int barDensity;
     private int measuredHeight;
     private long deadline;
     private boolean keep;
     private DisplayManager displays;
+    private KeyguardManager keyguard;
+    private PowerManager power;
     private int displayState = Display.STATE_UNKNOWN;
     private int pendingChecks;
     private int attachFailures;
@@ -51,7 +55,8 @@ public final class NavService extends AccessibilityService {
         if (current != this) return;
         pendingChecks = 0;
         attachFailures = 0;
-        scheduleRefresh(0);
+        ui.removeCallbacks(refresh);
+        if (keep || deadline != 0) refreshBar();
     }
 
     private void scheduleRefresh(long delay) {
@@ -60,10 +65,11 @@ public final class NavService extends AccessibilityService {
     }
 
     private void retryWhenReady() {
-        removeBar();
-        // These delayed callbacks do not wake the device. Stop once the bar is
-        // attached. Slow down when the user leaves the screen on at the lock screen.
-        scheduleRefresh(Math.min(2000L, 100L << Math.min(5, pendingChecks++)));
+        suspendBar();
+        // Check the first few frames of a short unlock transition. Then back off
+        // on a long-lived lock screen. USER_PRESENT always triggers a direct check.
+        int n = pendingChecks++;
+        scheduleRefresh(n < 8 ? 16L : Math.min(2000L, 40L << Math.min(6, n - 8)));
     }
 
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
@@ -81,13 +87,14 @@ public final class NavService extends AccessibilityService {
             if (displayState == next) return;
             displayState = next;
             if (next == Display.STATE_ON) stateChanged();
-            else removeBar();
+            else if (display == null) removeBar();
+            else suspendBar();
         }
     };
 
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) removeBar();
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) suspendBar();
             else stateChanged();
         }
     };
@@ -101,6 +108,8 @@ public final class NavService extends AccessibilityService {
         }
         windows = getSystemService(WindowManager.class);
         displays = getSystemService(DisplayManager.class);
+        keyguard = getSystemService(KeyguardManager.class);
+        power = getSystemService(PowerManager.class);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(Intent.ACTION_USER_UNLOCKED);
@@ -126,7 +135,7 @@ public final class NavService extends AccessibilityService {
     }
 
     boolean confirmed() { return keep; }
-    boolean visible() { return bar != null; }
+    boolean visible() { return bar != null && !parked; }
     int secondsLeft() {
         return (int)Math.max(0, (deadline - SystemClock.elapsedRealtime() + 999) / 1000);
     }
@@ -145,7 +154,7 @@ public final class NavService extends AccessibilityService {
     }
 
     void confirm() {
-        if (bar == null || secondsLeft() == 0) return;
+        if (!visible() || secondsLeft() == 0) return;
         ui.removeCallbacks(expire);
         deadline = 0;
         keep = true;
@@ -167,6 +176,59 @@ public final class NavService extends AccessibilityService {
         return dp >= 32 && dp <= 72;
     }
 
+    private boolean interactive() {
+        Display display = displays.getDisplay(Display.DEFAULT_DISPLAY);
+        return display != null && display.getState() == Display.STATE_ON && power.isInteractive();
+    }
+
+    private boolean unlocked() {
+        return !keyguard.isKeyguardLocked() && !keyguard.isDeviceLocked();
+    }
+
+    private boolean canUse(NavRow row) {
+        return current == this && bar == row && visible() && interactive() && unlocked();
+    }
+
+    // Keep only an already confirmed window warm. A trial is still disposable.
+    // Never leave an invisible touch target over the system controls.
+    private void suspendBar() {
+        ui.removeCallbacks(refresh);
+        if (keep && bar != null && bar.isAttachedToWindow()) setParked(true);
+        else removeBar();
+    }
+
+    private void setParked(boolean hide) {
+        if (parked == hide) return;
+        NavRow row = bar;
+        WindowManager.LayoutParams params = (WindowManager.LayoutParams) row.getLayoutParams();
+        parked = hide;
+        if (hide) {
+            row.cancelPendingInputEvents();
+            row.setPressed(false);
+            params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        } else {
+            params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        }
+        params.alpha = hide ? 0f : 1f;
+        row.setImportantForAccessibility(hide ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View key = row.getChildAt(i);
+            key.setEnabled(!hide);
+            if (hide) {
+                key.setPressed(false);
+                key.jumpDrawablesToCurrentState();
+            }
+        }
+        try {
+            // Alpha and input flags go to WindowManager in the same update.
+            windows.updateViewLayout(row, params);
+        } catch (IllegalArgumentException | WindowManager.BadTokenException
+                 | WindowManager.InvalidDisplayException | SecurityException ex) {
+            retryWindow("Android odpojil navigační lištu.");
+        }
+    }
+
     private void refreshBar() {
         if (current != this) return;
         if (deadline != 0 && secondsLeft() == 0) {
@@ -178,16 +240,13 @@ public final class NavService extends AccessibilityService {
             removeBar();
             return;
         }
-        Display display = displays.getDisplay(Display.DEFAULT_DISPLAY);
-        if (display == null || display.getState() != Display.STATE_ON
-                || !getSystemService(PowerManager.class).isInteractive()) {
-            removeBar();
-            // The display listener or SCREEN_ON will restart checks after sleep.
-            if (pendingChecks++ < 3) scheduleRefresh(200);
+        if (!interactive()) {
+            suspendBar();
+            // SCREEN_ON and display callbacks can arrive in either order.
+            if (power.isInteractive() && pendingChecks++ < 5) scheduleRefresh(16);
             return;
         }
-        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
-        if (keyguard.isKeyguardLocked() || keyguard.isDeviceLocked()) {
+        if (!unlocked()) {
             retryWhenReady();
             return;
         }
@@ -206,7 +265,12 @@ public final class NavService extends AccessibilityService {
             return;
         }
         pendingChecks = 0;
-        if (bar != null && bar.isAttachedToWindow() && bar.getLayoutParams().height == height) return;
+        int density = getResources().getDisplayMetrics().densityDpi;
+        if (bar != null && bar.isAttachedToWindow() && bar.getLayoutParams().height == height
+                && barDensity == density) {
+            setParked(false);
+            return;
+        }
         removeBar();
         NavRow row = new NavRow(this, false);
         row.setBackgroundColor(0xFF10151A);
@@ -214,13 +278,13 @@ public final class NavService extends AccessibilityService {
             NavKey key = new NavKey(this, i, false);
             final int action = ACTIONS[i];
             key.setOnClickListener(v -> {
-                if (!performGlobalAction(action)) {
+                if (canUse(row) && !performGlobalAction(action)) {
                     stopPanel("Android akci odmítl. Obnovena původní tlačítka.");
                 }
             });
             if (action == GLOBAL_ACTION_HOME) {
                 key.setOnLongClickListener(v -> {
-                    stopPanel("Obnovena původní tlačítka.");
+                    if (canUse(row)) stopPanel("Obnovena původní tlačítka.");
                     return true;
                 });
             }
@@ -235,6 +299,7 @@ public final class NavService extends AccessibilityService {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.OPAQUE);
         params.setTitle("T Phone Navigation");
+        params.windowAnimations = 0;
         params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         if (Build.VERSION.SDK_INT >= 30) params.setFitInsetsTypes(0);
         else row.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -246,11 +311,13 @@ public final class NavService extends AccessibilityService {
         try {
             windows.addView(row, params);
             bar = row;
+            barDensity = density;
             row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View v) {}
                 @Override public void onViewDetachedFromWindow(View v) {
                     if (bar != row) return;
                     bar = null;
+                    parked = false;
                     retryWindow("Android odpojil navigační lištu.");
                 }
             });
@@ -288,16 +355,19 @@ public final class NavService extends AccessibilityService {
         ui.removeCallbacks(refresh);
         LinearLayout old = bar;
         bar = null;
-        if (old != null) windows.removeView(old);
+        parked = false;
+        if (old != null) {
+            try {
+                windows.removeView(old);
+            } catch (IllegalArgumentException alreadyRemoved) {
+                // WindowManager already dropped this view with its display.
+            }
+        }
     }
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
-        if (current != this) return;
-        removeBar();
-        pendingChecks = 0;
-        attachFailures = 0;
-        scheduleRefresh(200);
+        stateChanged();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent ignored) {}
